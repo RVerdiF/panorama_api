@@ -27,6 +27,7 @@ MART_ESCOLA_INDICADORES_SELECT: Final = _columns("mart_escola_indicadores")
 MART_COMPETIDORES_SELECT: Final = _columns("mart_competidores")
 MART_MERCADO_SELECT: Final = _columns("mart_mercado")
 MART_CONCENTRACAO_SELECT: Final = _columns("mart_concentracao")
+DIM_MANTENEDORA_SELECT: Final = _columns("dim_mantenedora")
 SHARE_SELECT: Final = (
     ", ".join(f"s.{col}" for col in EXPECTED_COLUMNS["mart_market_share"]) + ", m.no_grupo"
 )
@@ -285,6 +286,74 @@ def market_share(
         "  AND s.etapa = @etapa\n"
         "  AND s.entidade_tipo = @entidade_tipo\n"
         "ORDER BY (s.mat_entidade IS NULL), s.mat_entidade DESC, s.id_entidade ASC\n"
+        f"LIMIT {limit + 1} OFFSET {offset}"
+    )
+    return sql, params
+
+
+def dim_mantenedora(fq: TableRef, *, cnpj_raiz: str) -> tuple[str, Params]:
+    """Lookup da mantenedora por CNPJ raiz (8 dígitos, STRING — zero à esquerda).
+
+    Devolve **só** as colunas de `dim_mantenedora`: nenhuma contagem ou soma da
+    rede é calculada aqui (KPI não pertence à dimensão; `A1` do plano).
+    """
+    sql = (
+        f"SELECT {DIM_MANTENEDORA_SELECT}\n"
+        f"FROM {fq('dim_mantenedora')}\n"
+        "WHERE cnpj_raiz_mantenedora = @cnpj_raiz\n"
+        "LIMIT 1"
+    )
+    return sql, [("cnpj_raiz", "STRING", cnpj_raiz)]
+
+
+def mantenedora_share(
+    fq: TableRef,
+    *,
+    cnpj_raiz: str,
+    ano: int,
+    etapa: str | None,
+    co_municipio: str | None,
+    limit: int,
+    offset: int,
+) -> tuple[str, Params]:
+    """Market share de uma mantenedora (`A2` do plano).
+
+    Reusa `SHARE_SELECT` e o mesmo `LEFT JOIN` de `dim_mantenedora` de
+    `market_share` — não existe segunda forma de montar share (D9).
+
+    `entidade_tipo = 'mantenedora'` é **literal** de código: o filtro não é
+    parâmetro de query neste endpoint (D3). `ano` + ao menos um de
+    `etapa`/`co_municipio` são obrigatórios: sem o segundo filtro o scan cresce
+    sobre a mart inteira (D4). A ordenação é determinística para a paginação por
+    offset (`NULLS LAST` escrito como `(col IS NULL), col`).
+    """
+    if etapa is None and co_municipio is None:
+        raise ValueError("etapa ou co_municipio é obrigatório no share de mantenedora")
+
+    clauses = [
+        "s.id_entidade = @cnpj_raiz",
+        "s.entidade_tipo = 'mantenedora'",
+        "s.nu_ano_censo = @ano",
+    ]
+    params: Params = [
+        ("cnpj_raiz", "STRING", cnpj_raiz),
+        ("ano", "INT64", ano),
+    ]
+    if etapa is not None:
+        clauses.append("s.etapa = @etapa")
+        params.append(("etapa", "STRING", etapa))
+    if co_municipio is not None:
+        clauses.append("s.co_municipio = @co_municipio")
+        params.append(("co_municipio", "STRING", co_municipio))
+
+    sql = (
+        f"SELECT {SHARE_SELECT}\n"
+        f"FROM {fq('mart_market_share')} AS s\n"
+        f"LEFT JOIN {fq('dim_mantenedora')} AS m\n"
+        "  ON m.cnpj_raiz_mantenedora = s.id_entidade\n"
+        f"WHERE {' AND '.join(clauses)}\n"
+        "ORDER BY s.nu_ano_censo DESC, s.etapa ASC, (s.co_municipio IS NULL), "
+        "s.co_municipio ASC, s.id_entidade ASC\n"
         f"LIMIT {limit + 1} OFFSET {offset}"
     )
     return sql, params
