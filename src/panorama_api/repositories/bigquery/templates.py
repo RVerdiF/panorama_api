@@ -172,7 +172,7 @@ def check_ano_range(values: Mapping[str, Any]) -> None:
         )
 
 
-# --- listas de colunas (contrato mvp-1) -------------------------------------
+# --- listas de colunas (contrato mvp-3) -------------------------------------
 
 _DIM_ESCOLA_COLUMNS: tuple[str, ...] = (
     "co_entidade",

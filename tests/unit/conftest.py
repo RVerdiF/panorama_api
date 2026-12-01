@@ -59,6 +59,7 @@ def fake_client() -> FakeQueryClient:
 """Fixtures hermética: repositório fake no lugar do BigQuery (sem rede, sem dataset)."""
 
 
+from datetime import UTC, datetime
 from typing import Any, Iterator
 
 import pytest
@@ -68,6 +69,10 @@ from panorama_api.config import Settings
 from panorama_api.contract import OFERTA_ETAPAS
 from panorama_api.main import create_app
 from panorama_api.repositories.expected_schema import EXPECTED_COLUMNS
+
+#: Chamadas do repositório que não são consulta de dados do render:
+#: validação de schema do startup e snapshot de publicação (amortizado por TTL).
+CHAMADAS_DE_INFRA = frozenset({"get_table_columns", "get_meta_publicacao"})
 
 
 def null_row(table: str, **overrides: Any) -> dict[str, Any]:
@@ -292,6 +297,19 @@ def full_schema() -> dict[str, dict[str, str]]:
     return {table: dict(columns) for table, columns in EXPECTED_COLUMNS.items()}
 
 
+def meta_publicacao_row(**overrides: Any) -> dict[str, Any]:
+    """Linha de `meta_publicacao` (snapshot publicado) para o repositório fake."""
+    row: dict[str, Any] = {
+        "active_run_id": "20261124T135047757810Z-f25f186dd6f5",
+        "generation": 9,
+        "published_at": datetime(2026, 11, 24, 13, 50, 47, tzinfo=UTC),
+        "anos_disponiveis": [2020, 2021, 2022, 2023, 2024, 2025],
+        "ano_mais_recente": 2025,
+    }
+    row.update(overrides)
+    return row
+
+
 class FakeRepository:
     """Implementação em memória do contrato de repositório (hermética)."""
 
@@ -309,6 +327,7 @@ class FakeRepository:
         share: list[dict[str, Any]] | None = None,
         indice: list[dict[str, Any]] | None = None,
         recorte: list[dict[str, Any]] | None = None,
+        meta_publicacao: dict[str, Any] | None = None,
         mantenedoras: list[dict[str, Any]] | None = None,
     ) -> None:
         self.schema = schema if schema is not None else full_schema()
@@ -323,6 +342,8 @@ class FakeRepository:
         self.indice = indice if indice is not None else []
         #: Linhas do recorte da busca web (`dim_escola` ⟕ indicadores do ano).
         self.recorte = recorte or []
+        #: Linha de `meta_publicacao` (None = nada publicado ⇒ `/v1/meta` 503).
+        self.meta_publicacao = meta_publicacao
         #: Linhas de `dim_mantenedora` (dimensão da rede).
         self.mantenedoras = mantenedoras or []
         self.calls: list[tuple[str, dict[str, Any]]] = []
@@ -341,6 +362,20 @@ class FakeRepository:
 
     def methods_called(self) -> list[str]:
         return [name for name, _ in self.calls]
+
+    def chamadas_de_dados(self) -> list[tuple[str, dict[str, Any]]]:
+        """Chamadas do render, sem as de infraestrutura.
+
+        Dois métodos do contrato não são consulta de dados do render:
+
+        * `get_table_columns` — validação de schema do startup (uma vez por app);
+        * `get_meta_publicacao` — snapshot de `meta_publicacao`, amortizado pelo
+          TTL (`API_META_REFRESH_SECONDS`, default 300 s), não por página.
+
+        Os testes de custo por render usam este recorte e afirmam o snapshot
+        separadamente (no máximo 1 leitura por instância/TTL).
+        """
+        return [item for item in self.calls if item[0] not in CHAMADAS_DE_INFRA]
 
     # -- leituras -------------------------------------------------------
     def search_schools(self, **kwargs: Any) -> list[dict[str, Any]]:
@@ -493,6 +528,10 @@ class FakeRepository:
         rows.sort(key=lambda r: r["nu_ano_censo"], reverse=True)
         return self._page(rows, kwargs["limit"], kwargs["offset"])
 
+    def get_meta_publicacao(self) -> dict[str, Any] | None:
+        self._record("get_meta_publicacao", {})
+        return self.meta_publicacao
+
     def get_table_columns(self) -> dict[str, dict[str, str]]:
         self._record("get_table_columns", {})
         return self.schema
@@ -511,7 +550,7 @@ def settings() -> Settings:
         bq_location="us-central1",
         max_bytes_billed=256 * 1024 * 1024,
         validate_schema_on_startup=True,
-        contract_version="mvp-1",
+        contract_version="mvp-3",
     )
 
 

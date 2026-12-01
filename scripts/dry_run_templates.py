@@ -66,6 +66,9 @@ def production_queries(project: str, dataset: str) -> dict[str, tuple[str, Param
 
     tabela: TableRef = fq
     return {
+        # View de publicação (1 linha): é o SQL real que `/v1/meta`, o
+        # `/health` e o seletor de ano consomem (card t_a47b53c7).
+        "meta_publicacao": queries.meta_publicacao(tabela),
         "mantenedora": queries.dim_mantenedora(tabela, cnpj_raiz=SAMPLE_CNPJ_RAIZ),
         "mantenedora_share": queries.mantenedora_share(
             tabela,

@@ -393,6 +393,17 @@ def indice_municipios(fq: TableRef, *, ano: int) -> tuple[str, Params]:
     return sql, [("ano", "INT64", ano)]
 
 
+def meta_publicacao(fq: TableRef) -> tuple[str, Params]:
+    """Linha única da view de publicação (`meta_publicacao`).
+
+    Sem filtro de cliente e sem `WHERE` de geografia: a view já é o recorte
+    (`single_row: true`, derivada de `__publish_pointer`). Nenhuma agregação —
+    o run, a geração e os anos vêm prontos (decisão D7).
+    """
+    sql = f"SELECT {_columns('meta_publicacao')}\nFROM {fq('meta_publicacao')}"
+    return sql, []
+
+
 INFORMATION_SCHEMA_SQL = """
 SELECT table_name, column_name, data_type
 FROM `{project}.{dataset}.INFORMATION_SCHEMA.COLUMNS`

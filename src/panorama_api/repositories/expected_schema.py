@@ -1,9 +1,9 @@
-"""Colunas e tipos esperados nas views do contrato mvp-1 (evidência: BQ `tables.get`).
+"""Colunas e tipos esperados nas views do contrato mvp-3 (evidência: BQ `tables.get`).
 
 Validação de startup: nome + tipo das colunas usadas pela API. Falha fechada —
 o app não sobe se a view mudar de forma que a consulta deixe de ser correta.
 Somente as colunas efetivamente usadas (SELECT ou filtro/ordenação) são exigidas;
-colunas novas em `mvp-2` não derrubam o startup.
+colunas novas em versões seguintes do contrato não derrubam o startup.
 """
 
 from __future__ import annotations
@@ -14,6 +14,12 @@ STRING: Final = "STRING"
 INTEGER: Final = "INTEGER"
 FLOAT: Final = "FLOAT"
 BOOLEAN: Final = "BOOLEAN"
+TIMESTAMP: Final = "TIMESTAMP"
+#: `INFORMATION_SCHEMA.COLUMNS` reporta o array já expandido nesse vocabulário
+#: (`ARRAY<INT64>`); `normalize_type` só traduz escalares, então o tipo esperado
+#: de uma coluna-array é esta string literal. Não afrouxa nenhuma outra checagem:
+#: um `ARRAY<STRING>` continua divergente.
+ARRAY_INT64: Final = "ARRAY<INT64>"
 
 _OFERTA: Final[dict[str, str]] = {
     "of_bas": INTEGER,
@@ -239,6 +245,17 @@ _DIM_MANTENEDORA: Final[dict[str, str]] = {
     "no_grupo": STRING,
 }
 
+#: View de publicação (adicionada no `mvp-2`, derivada de `__publish_pointer`):
+#: 1 linha com o run ativo. É a **única** fonte de versão/anos em runtime — a API
+#: nunca lê o ponteiro cru (decisão D2 do card `t_a47b53c7`).
+_META_PUBLICACAO: Final[dict[str, str]] = {
+    "active_run_id": STRING,
+    "generation": INTEGER,
+    "published_at": TIMESTAMP,
+    "anos_disponiveis": ARRAY_INT64,
+    "ano_mais_recente": INTEGER,
+}
+
 #: tabela -> {coluna: tipo}. Só tabelas usadas pela v1.
 EXPECTED_COLUMNS: Final[dict[str, dict[str, str]]] = {
     "dim_escola": _DIM_ESCOLA,
@@ -250,4 +267,5 @@ EXPECTED_COLUMNS: Final[dict[str, dict[str, str]]] = {
     "mart_mercado": _MART_MERCADO,
     "mart_concentracao": _MART_CONCENTRACAO,
     "mart_market_share": _MART_MARKET_SHARE,
+    "meta_publicacao": _META_PUBLICACAO,
 }

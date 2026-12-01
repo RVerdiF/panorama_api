@@ -65,7 +65,7 @@ def _settings(*, anos: str = ",".join(str(ano) for ano in ANOS)) -> Settings:
         bq_location="us-central1",
         max_bytes_billed=256 * 1024 * 1024,
         validate_schema_on_startup=False,
-        contract_version="mvp-1",
+        contract_version="mvp-3",
         app_anos_disponiveis=anos,
     )
 
@@ -147,7 +147,7 @@ def test_abertura_consulta_mercado_e_share_limit_10(mercado_repo):
     """
     _html(_client(mercado_repo).get(MERCADO))
 
-    chamadas = [nome for nome, _ in mercado_repo.calls]
+    chamadas = [nome for nome, _ in mercado_repo.chamadas_de_dados()]
     assert set(chamadas) == {
         "get_municipio",
         "get_market",
@@ -764,7 +764,7 @@ def test_custo_de_consultas_nao_muda_com_ancora_e_paginacao():
     repo.calls.clear()
     _html(cliente.get(MERCADO))
     # O share reconfirma município + mercado no serviço: 2 chamadas cada.
-    assert sorted(nome for nome, _ in repo.calls) == [
+    assert sorted(nome for nome, _ in repo.chamadas_de_dados()) == [
         "get_concentracao",
         "get_market",
         "get_market",

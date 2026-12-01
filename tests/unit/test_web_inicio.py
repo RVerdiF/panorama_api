@@ -80,7 +80,7 @@ def _settings(*, anos: str = ANOS_CSV) -> Settings:
         bq_location="us-central1",
         max_bytes_billed=256 * 1024 * 1024,
         validate_schema_on_startup=False,
-        contract_version="mvp-1",
+        contract_version="mvp-3",
         data_version="dev",
         app_anos_disponiveis=anos,
     )
@@ -472,9 +472,10 @@ def test_inicio_consulta_no_maximo_4_vezes_por_render():
     """A landing consulta o repositório — no máximo 4 vezes, só o recorte fixo."""
     _, repo = _pagina(repo=_repo_cheio())
 
-    assert 1 <= len(repo.calls) <= 4, repo.calls
-    assert {nome for nome, _ in repo.calls} <= METODOS_LANDING, repo.calls
-    for nome, kwargs in repo.calls:
+    chamadas = repo.chamadas_de_dados()
+    assert 1 <= len(chamadas) <= 4, repo.calls
+    assert {nome for nome, _ in chamadas} <= METODOS_LANDING, repo.calls
+    for nome, kwargs in chamadas:
         if nome == "get_school_history":
             assert kwargs["co_entidade"] == "31000001", kwargs
             assert kwargs["ano_inicio"] == ANOS[0], kwargs
@@ -498,7 +499,10 @@ def test_segundo_render_reaproveita_o_cache_por_data_version():
             )
             assert resposta.status_code == 200
 
-    assert 1 <= len(repo.calls) <= 4, repo.calls
+    chamadas = repo.chamadas_de_dados()
+    assert 1 <= len(chamadas) <= 4, repo.calls
+    # O snapshot de publicação é lido no máximo uma vez por app/TTL.
+    assert [nome for nome, _ in repo.calls].count("get_meta_publicacao") <= 1
 
 
 def test_falha_do_repositorio_mantem_200_com_sem_dado():

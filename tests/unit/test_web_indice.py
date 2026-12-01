@@ -95,7 +95,7 @@ def _settings() -> Settings:
         bq_location="us-central1",
         max_bytes_billed=256 * 1024 * 1024,
         validate_schema_on_startup=False,
-        contract_version="mvp-1",
+        contract_version="mvp-3",
         data_version="dev",
         app_anos_disponiveis=",".join(str(ano) for ano in ANOS),
     )
@@ -446,7 +446,10 @@ def test_degradacao_200_sem_etag_fora_do_lru(
     segunda = indice_cliente.get(INDICE)
     assert segunda.status_code == 200
     assert AVISO_INDISPONIVEL in segunda.text
-    assert [nome for nome, _ in indice_repo.calls] == ["get_indice_municipios"]
+    chamadas = [nome for nome, _ in indice_repo.chamadas_de_dados()]
+    assert chamadas == ["get_indice_municipios"]
+    # Snapshot de publicação: no máximo uma leitura por app/TTL.
+    assert [nome for nome, _ in indice_repo.calls].count("get_meta_publicacao") <= 1
 
 
 # -- nenhum número do mock ------------------------------------------------------
@@ -476,11 +479,14 @@ def test_uma_consulta_por_abertura(
     indice_repo.calls.clear()
     _html(indice_cliente)
 
-    assert indice_repo.calls == [("get_indice_municipios", {"ano": 2025})]
+    assert indice_repo.chamadas_de_dados() == [("get_indice_municipios", {"ano": 2025})]
+    # Snapshot de publicação: no máximo uma leitura por app/TTL.
+    assert [nome for nome, _ in indice_repo.calls].count("get_meta_publicacao") <= 1
 
     # *Hit* do LRU: a segunda abertura não toca no repositório (custo 0).
+    indice_repo.calls.clear()
     _html(indice_cliente)
-    assert indice_repo.calls == [("get_indice_municipios", {"ano": 2025})]
+    assert indice_repo.calls == []
 
 
 def test_indice_vazio_responde_200_com_kpis_sem_dado():

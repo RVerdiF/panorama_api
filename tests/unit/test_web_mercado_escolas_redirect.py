@@ -42,7 +42,7 @@ def _settings() -> Settings:
         bq_location="us-central1",
         max_bytes_billed=256 * 1024 * 1024,
         validate_schema_on_startup=False,
-        contract_version="mvp-1",
+        contract_version="mvp-3",
         app_anos_disponiveis=",".join(str(ano) for ano in ANOS),
     )
 

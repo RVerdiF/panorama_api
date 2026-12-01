@@ -257,3 +257,17 @@ def test_information_schema_cobre_todas_as_tabelas_usadas():
     assert "INFORMATION_SCHEMA.COLUMNS" in sql
     for table in EXPECTED_COLUMNS:
         assert f"'{table}'" in sql
+
+
+def test_meta_publicacao_seleciona_as_cinco_colunas_sem_filtro():
+    """View de publicação: 1 linha, sem `WHERE` e sem agregação (decisão D7)."""
+    sql, params = queries.meta_publicacao(_fq)
+
+    assert params == []
+    assert "WHERE" not in sql
+    assert "GROUP BY" not in sql and "SUM(" not in sql
+    assert sql == (
+        "SELECT active_run_id, generation, published_at, anos_disponiveis, "
+        "ano_mais_recente\n"
+        "FROM `panorama-escola-staging.panorama_serving.meta_publicacao`"
+    )

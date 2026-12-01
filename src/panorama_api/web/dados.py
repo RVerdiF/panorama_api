@@ -36,6 +36,7 @@ from panorama_api.services import schools as service_schools
 from panorama_api.services import indice as service_indice
 from panorama_api.services import recorte as service_recorte
 from panorama_api.services.indice import IndiceMunicipios
+from panorama_api.services.meta import AnosResolvidos, anos_do_env
 from panorama_api.services.recorte import LinhaRecorte, RecorteEscolas
 from panorama_api.services.schools import DESCRICAO_COMPETIDORES
 from panorama_api.core.http_cache import LruCache
@@ -64,6 +65,21 @@ def fonte(request: Request) -> tuple[Any, Settings]:
     helper (e não as telas) vira a construção do cliente HTTP do `/v1`.
     """
     return request.app.state.repo, request.app.state.settings
+
+
+def anos(request: Request) -> AnosResolvidos:
+    """Anos do seletor: snapshot publicado > `APP_ANOS_DISPONIVEIS`.
+
+    Vem do mesmo `MetaRuntime` do `/v1/meta`, então a tela e a API não divergem
+    sobre o que está publicado. Quando o snapshot não existe (ou não traz a
+    lista), a resposta é a do ambiente e o consumidor publica
+    `meta.avisos = ["ANOS_DE_FALLBACK_ENV"]`.
+    """
+    runtime = getattr(request.app.state, "meta", None)
+    _, settings = fonte(request)
+    if runtime is None:  # pragma: no cover - app sem MetaRuntime (testes antigos)
+        return anos_do_env(settings)
+    return runtime.anos()
 
 
 def buscar_escolas(
@@ -186,9 +202,10 @@ def buscar_escolas_recorte(
     deslocamento = validation.offset(offset)
 
     repository, settings = fonte(request)
+    resolvidos = anos(request)
     ano_ref = validation.ano(ano)
     if ano_ref is None:
-        ano_ref = max(settings.anos_disponiveis)
+        ano_ref = max(resolvidos.anos)
 
     chave = repr(
         (
@@ -220,6 +237,7 @@ def buscar_escolas_recorte(
         direcao=sentido,
         limit=limite,
         offset=deslocamento,
+        anos=resolvidos,
     )
     cache.put(chave, resposta)
     return resposta
@@ -333,7 +351,9 @@ def indice_municipios(request: Request, *, ano: int) -> IndiceMunicipios:
     ano_ref = validation.ano(ano, required=True)
 
     repository, settings = fonte(request)
-    return service_indice.indice_municipios(repository, settings, ano=ano_ref)
+    return service_indice.indice_municipios(
+        repository, settings, ano=ano_ref, anos=anos(request)
+    )
 
 
 __all__ = [
@@ -347,6 +367,7 @@ __all__ = [
     "LinhaRecorte",
     "ORDEM_PADRAO_RECORTE",
     "RecorteEscolas",
+    "anos",
     "buscar_escolas",
     "buscar_escolas_recorte",
     "concorrentes_escola",

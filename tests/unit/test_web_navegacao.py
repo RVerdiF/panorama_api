@@ -73,7 +73,7 @@ def _settings(*, anos: str = ",".join(str(ano) for ano in ANOS)) -> Settings:
         bq_location="us-central1",
         max_bytes_billed=256 * 1024 * 1024,
         validate_schema_on_startup=False,
-        contract_version="mvp-1",
+        contract_version="mvp-3",
         data_version="dev",
         app_anos_disponiveis=anos,
     )
@@ -272,7 +272,7 @@ def test_rodape_final_traz_fonte_e_versoes(cliente: TestClient):
 
     assert '<footer class="rodape-final">' in html
     assert "Fonte: Censo Escolar (INEP)" in html
-    assert "<code>dados dev · contrato mvp-1</code>" in html
+    assert "<code>dados dev · contrato mvp-3</code>" in html
     assert '<footer class="rodape">' not in html
 
 
@@ -320,8 +320,12 @@ def test_indice_responde_200_com_a_tabela_de_municipios_e_uma_consulta(
     assert 'role="status"' in html
     # 445 sem escola privada: marcador explícito, nunca 0 (P-V-1, variante A).
     assert html.count('title="sem escola privada ativa"') == 445 * 3
-    # O 200 consulta uma vez; 303/422 (abaixo) continuam sem consulta.
-    assert navegacao_repo.calls == [("get_indice_municipios", {"ano": 2025})]
+    # O 200 consulta uma vez; 303/422 (abaixo) continuam sem consulta. O
+    # snapshot de publicação é lido à parte (uma vez por app/TTL).
+    assert navegacao_repo.chamadas_de_dados() == [
+        ("get_indice_municipios", {"ano": 2025})
+    ]
+    assert [nome for nome, _ in navegacao_repo.calls].count("get_meta_publicacao") <= 1
 
 
 def test_indice_tem_filtro_progressivo_no_cliente():

@@ -285,7 +285,7 @@ def contexto_web() -> Iterator[tuple[TestClient, FakeRepository]]:
         bq_location="us-central1",
         max_bytes_billed=256 * 1024 * 1024,
         validate_schema_on_startup=False,
-        contract_version="mvp-1",
+        contract_version="mvp-3",
     )
     repo = FakeRepository(
         schools=[school_row(), school_row(co_entidade="31000002", no_entidade="ESCOLA DOIS")]

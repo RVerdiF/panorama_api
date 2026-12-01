@@ -31,6 +31,7 @@ from panorama_api.core.logging_config import configure_logging
 from panorama_api.core.startup import validate_schema
 from panorama_api.repositories.bigquery_repo import BigQueryServingRepository
 from panorama_api.repositories.serving import ServingRepository
+from panorama_api.services.meta import MetaRuntime
 from panorama_api.web import PREFIXO_WEB, e_caminho_web
 from panorama_api.web.middleware import (
     WebGZipMiddleware,
@@ -44,12 +45,13 @@ from panorama_api.web.routes import router_inicio
 logger = logging.getLogger(__name__)
 
 DESCRIPTION = """
-API de leitura do Panorama Escola (contrato `serving-marts` / `mvp-1`).
+API de leitura do Panorama Escola (contrato `serving-marts` / `mvp-3`).
 
 - Escopo geográfico: **MG**.
 - NULL nunca vira zero: métricas ausentes saem como `null` junto da flag `is_*_missing`.
 - Oferta é tri-estado: `true` (matrícula > 0), `false` (zero declarado), `null` (desconhecido).
 - `retencao_liquida_proxy_pct` é proxy de saldo de série — **não** é taxa de evasão.
+- O que está publicado (run, geração e anos) vem de `meta_publicacao` (`GET /v1/meta`).
 - Erros seguem RFC 9457 (`application/problem+json`) com campo `code`.
 """
 
@@ -79,6 +81,11 @@ def create_app(
     )
     app.state.settings = settings
     app.state.repo = repository
+    # Snapshot de publicação (`meta_publicacao`): cache TTL single-flight lido
+    # de forma lazy — o boot nunca espera o BigQuery (card t_a47b53c7, D3).
+    # Consumido por `/v1/meta`, `/health` (só `peek()`) e pela lista de anos do
+    # seletor do front (snapshot > `APP_ANOS_DISPONIVEIS`).
+    app.state.meta = MetaRuntime(repository, settings)
     # Cache HTTP das respostas GET /v1/*: ETag por DATA_VERSION + APP_BUILD +
     # params, `Cache-Control` de 1 dia e LRU em memória (card t_817a670c; APP_BUILD
     # na chave desde F9/D7 — mudança de código que altera a representação também

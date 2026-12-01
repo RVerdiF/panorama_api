@@ -377,7 +377,7 @@ def _classe_largura(share: float | None, max_share: float | None) -> str:
     return classe if classe in CLASSES_LARGURA_BW["classe"].split() else "bw-0"
 
 
-def _cache_landing(request: Request) -> dict[tuple[str, str], dict[str, Any]]:
+def _cache_landing(request: Request) -> dict[tuple[object, ...], dict[str, Any]]:
     """Cache em processo da landing, invalidado por `DATA_VERSION`.
 
     A chave é `(data_version, anos)`: dado novo invalida sozinho, e cada app
@@ -557,9 +557,11 @@ def inicio(request: Request) -> Response:
     consultas vira página HTML (nunca `application/problem+json`).
     """
     settings = _settings(request)
-    anos = list(settings.anos_disponiveis)
+    # Anos do seletor: snapshot publicado > `APP_ANOS_DISPONIVEIS` (card
+    # t_a47b53c7). A landing só usa o mais recente.
+    anos = list(dados.anos(request).anos)
     ano_ref = max(anos)
-    chave = (settings.data_version, settings.app_anos_disponiveis)
+    chave = (settings.data_version, tuple(anos))
     cache = _cache_landing(request)
     if chave in cache:
         landing = cache[chave]
@@ -732,7 +734,7 @@ def busca(
         limit=dados.LIMITE_BUSCA_PADRAO,
         offset=offset,
     )
-    anos_disponiveis = sorted(_settings(request).anos_disponiveis, reverse=True)
+    anos_disponiveis = sorted(dados.anos(request).anos, reverse=True)
     # Filtros preservados nos links de paginação; vazio (e o padrão de ano e
     # ordem) não entra na URL — a abertura continua sendo `/app/`.
     filtros_pagina = {
@@ -1319,7 +1321,7 @@ def mercados_indice(request: Request, co_municipio: str | None = None) -> Respon
             },
         ]
         try:
-            anos = list(_settings(request).anos_disponiveis)
+            anos = list(dados.anos(request).anos)
             indice = dados.indice_municipios(request, ano=max(anos))
         except UpstreamUnavailable:
             contexto_degradado = {
@@ -1403,10 +1405,14 @@ def mercado(
     # em D1-g): fora de `0..1000` é `422` sem consultar nada; o ranking
     # completo vive na própria página, não numa rota separada.
     deslocamento = validation.offset(offset)
+    # `?etapa=` fora do contrato é 422 já aqui, **antes** de qualquer leitura
+    # (nem o snapshot de publicação é consultado): esta rota não consulta o
+    # share, que era quem validava a etapa antes da divisão (NAV-3).
+    etapa_ref = _etapa_do_seletor(etapa)
 
     settings = _settings(request)
-    anos = settings.anos_disponiveis
-    etapa_ref = (etapa or "").strip() or ETAPA_PADRAO_MERCADO
+    # Anos do seletor: snapshot publicado > `APP_ANOS_DISPONIVEIS`.
+    anos = dados.anos(request).anos
     caminho = f"{PREFIXO_WEB}/mercados/{co_municipio}"
 
     contexto: dict[str, Any] = {
@@ -1422,9 +1428,6 @@ def mercado(
 
     try:
         ano_ref = _ano_do_seletor(ano, anos)
-        # `?etapa=` fora do contrato é 422 já aqui: esta rota não consulta o
-        # share, que era quem validava a etapa antes da divisão (NAV-3).
-        etapa_ref = _etapa_do_seletor(etapa)
         # A composição por etapa é a tela inteira: sem recorte de etapa.
         resposta_mercado = dados.mercado(
             request, co_municipio=co_municipio, ano=ano_ref, etapa=None
@@ -1615,17 +1618,18 @@ def _nome_municipio(co_municipio: str) -> str:
 
 
 def _ano_do_seletor(ano: int | None, anos: tuple[int, ...]) -> int:
-    """Resolve o ano pedido contra `APP_ANOS_DISPONIVEIS`.
+    """Resolve o ano pedido contra os anos publicados.
 
     Ausente → maior ano da lista. Presente mas fora da lista → ``404``
-    `ANO_FORA_DO_CONTRATO` (o seletor oferece os anos válidos). O `int` da
-    query já é validado por `dados.mercado`; aqui só a pertença ao seletor.
+    `ANO_FORA_DO_CONTRATO` (o seletor oferece os anos válidos). A lista é a
+    resolvida pelo `dados.anos()` (snapshot publicado > env). O `int` da query
+    já é validado por `dados.mercado`; aqui só a pertença ao seletor.
     """
     if ano is None:
         return max(anos)
     if ano not in anos:
         raise ano_fora_do_contrato(
-            f"ano {ano} fora de APP_ANOS_DISPONIVEIS "
+            f"ano {ano} fora dos anos disponíveis "
             f"({', '.join(str(item) for item in anos)})"
         )
     return ano

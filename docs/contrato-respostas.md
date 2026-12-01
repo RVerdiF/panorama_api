@@ -1,4 +1,4 @@
-# Regras comuns de resposta — contrato `serving-marts` / `mvp-1`
+# Regras comuns de resposta — contrato `serving-marts` / `mvp-3`
 
 Regras que valem para **toda** resposta de dados da API. O detalhe por endpoint e
 as decisões de implementação estão em `docs/api-v1.md`; o escopo que ficou fora da
@@ -24,13 +24,13 @@ zeros (ver R5).
 
 | campo `meta` | origem real | regra |
 |---|---|---|
-| `contract` / `contract_version` | `panorama_escola/publish/marts_contract.json` → `serving-marts` / `mvp-1` | par fixado em um único ponto do código (`src/panorama_api/contract.py`), sobrescrevível por `API_CONTRACT_VERSION` quando o contrato virar `mvp-2` |
-| `ano_referencia` | `nu_ano_censo` (not_null em todos os marts) | ano efetivamente servido; `null` quando a resposta não tem recorte de ano (ex.: dimensão corrente) |
+| `contract` / `contract_version` | `panorama_escola/publish/marts_contract.json` → `serving-marts` / `mvp-3` | par declarado fixado em um único ponto do código (`src/panorama_api/contract.py`), sobrescrevível por `API_CONTRACT_VERSION` no manifesto. A versão declarada **não** é a verdade de runtime: quem prova que o dataset corresponde é a validação de schema do startup (`expected_schema.py` + `core/startup.py`). O que está publicado de fato (run, geração, anos) vem de `meta_publicacao` (`GET /v1/meta`) |
+| `ano_referencia` | `nu_ano_censo` (not_null em todos os marts) | ano efetivamente servido; `null` quando a resposta não tem recorte de ano (ex.: dimensão corrente, `/v1/meta`) |
 | `etapa` | `etapa` | enum `bas`, `creche`, `pre`, `fund_ai`, `fund_af`, `med`, `prof`, `eja`, `esp`. `bas` é o total oficial (`qt_mat_bas`) — **nunca** somar subetapas para obtê-lo. `null` quando a resposta cobre as 9 etapas |
-| `universo` | recorte populacional do endpoint | `escolas_ativas_mg` (mercado, share, share de mantenedora), `privadas_ativas_mg` (indicadores, competidores), `escolas_mg` (`dim_escola`/`mart_escola`/`dim_mantenedora`, que incluem escolas inativas e redes sem escola ativa) |
+| `universo` | recorte populacional do endpoint | `escolas_ativas_mg` (mercado, share, share de mantenedora), `privadas_ativas_mg` (indicadores, competidores), `escolas_mg` (`dim_escola`/`mart_escola`/`dim_mantenedora`, que incluem escolas inativas e redes sem escola ativa), `publicacao` (só `/v1/meta`, que descreve a publicação) |
 | `fonte` | INEP — Censo Escolar, via `serving-marts` | `{"orgao":"INEP","base":"Censo Escolar","tabela":"<mart ou view>"}` — a tabela apontada é sempre uma view estável do contrato |
 | `cobertura` | contagens `n_escolas_*` do `mart_mercado` | obrigatório onde a resposta tem agregado; ver R3 |
-| `avisos` | `is_abaixo_porte`, `flg_metodologia_incomparavel` | lista de códigos aplicáveis (ex.: `IS_ABAIXO_PORTE`, `METODOLOGIA_INCOMPARAVEL_<ano>`); lista vazia quando não há |
+| `avisos` | `is_abaixo_porte`, `flg_metodologia_incomparavel`, fallback de anos | lista de códigos aplicáveis (ex.: `IS_ABAIXO_PORTE`, `METODOLOGIA_INCOMPARAVEL_<ano>`, `ANOS_DE_FALLBACK_ENV`); lista vazia quando não há |
 | `definicoes` | texto contratual | definições semânticas obrigatórias do payload (ex.: `retencao_liquida_proxy_pct`, ver R4) |
 
 `meta.universo` não tem valor `brasil`: a v1 é MG-only e nenhum endpoint serve
@@ -48,10 +48,32 @@ recorte nacional. `escolas_mg` é um valor adicional ao plano 2b, necessário po
 - `no_grupo` é **rótulo estável do censo** (`'Rede CNPJ <raiz>'`), não razão
   social nem nome fantasia do grupo econômico. A definição vai em
   `meta.definicoes.no_grupo`; razão social exigiria enriquecimento da Receita
-  Federal, que o `mvp-1` não tem.
+  Federal, que o `mvp-3` não tem.
 - `GET /v1/mantenedoras/{cnpj_raiz}/share` usa
   `mart_market_share.entidade_tipo = 'mantenedora'` **fixo no SQL** (não é
   parâmetro de query) e expõe isso em `meta.definicoes.entidade_tipo`.
+
+### R1.1 O que está publicado e de onde vêm os anos
+
+Duas coisas diferentes, com fontes diferentes:
+
+| pergunta | fonte | onde aparece |
+|---|---|---|
+| "qual versão do contrato a API **declara** servir?" | `contract.py` (`mvp-3`) / `API_CONTRACT_VERSION` | `meta.contract_version`, `/health.contract` |
+| "o dataset corresponde mesmo a esse contrato?" | validação de schema do startup (`INFORMATION_SCHEMA`) | derruba o boot se divergir |
+| "o que está **publicado** agora (run, geração, anos)?" | view `meta_publicacao` (1 linha, derivada de `__publish_pointer`) | `GET /v1/meta`; `generation`/`active_run_id` em `/health` |
+
+- A API **não** lê `__publish_pointer`: só a view `meta_publicacao`.
+- `meta_publicacao` é lida de forma lazy e cacheada in-process pelo TTL
+  `API_META_REFRESH_SECONDS` (default 300 s), com refresh *single-flight*. Falha
+  do BigQuery não gera `5xx` em `/health` nem derruba a API; `/v1/meta` só
+  responde `503 FONTE_INDISPONIVEL` quando **nunca** houve snapshot.
+- A lista de anos do seletor do front e da validação de `ano` é
+  `meta_publicacao.anos_disponiveis`. `APP_ANOS_DISPONIVEIS` continua
+  **obrigatória** no boot (falha fechada), mas passou a ser fallback: quando a
+  resposta cai nela, `meta.avisos` traz `ANOS_DE_FALLBACK_ENV`.
+- Nenhum endpoint de dados expõe a lista de anos: `/v1/markets/{co_municipio}`
+  nunca a teve, e continua sem.
 
 ## R2. NULL ≠ 0 (AGENTS.md §6)
 
@@ -95,7 +117,7 @@ recorte nacional. `escolas_mg` é um valor adicional ao plano 2b, necessário po
   `flg_entrou_mercado`).
 - As flags de mudança de atributo da escola (nome, mantenedora, situação,
   categoria, oferta) vivem em `int_escola_historico`, que **não** faz parte do
-  contrato `mvp-1`: a v1 não as publica. Decisão registrada no card `t_1896a564`;
+  contrato `mvp-3`: a v1 não as publica. Decisão registrada no card `t_1896a564`;
   nada é inferido no lugar delas.
 - **`mart_mercado`**: `cobertura` é sempre presente e traz as 5 contagens
   `n_escolas_ativas`, `n_escolas_com_linha_matricula`,
@@ -173,7 +195,7 @@ Escola com matrícula suprimida e oferta desconhecida:
   },
   "meta": {
     "contract": "serving-marts",
-    "contract_version": "mvp-1",
+    "contract_version": "mvp-3",
     "ano_referencia": "<ano>",
     "etapa": "bas",
     "universo": "escolas_mg",
@@ -197,7 +219,7 @@ Mercado municipal com denominador ausente:
   },
   "meta": {
     "contract": "serving-marts",
-    "contract_version": "mvp-1",
+    "contract_version": "mvp-3",
     "ano_referencia": "<ano>",
     "etapa": "med",
     "universo": "escolas_ativas_mg",

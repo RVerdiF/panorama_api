@@ -1,4 +1,4 @@
-"""Implementação do repositório sobre BigQuery (views estáveis do contrato mvp-1)."""
+"""Implementação do repositório sobre BigQuery (views estáveis do contrato mvp-3)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,11 @@ from panorama_api.repositories.expected_schema import EXPECTED_COLUMNS
 from panorama_api.repositories.queries import Params
 
 logger = logging.getLogger(__name__)
+
+#: Espera máxima da leitura da view de publicação (decisão D3). Vale só para
+#: `get_meta_publicacao`: é o único ponto em que a API espera o BigQuery fora de
+#: uma requisição de dados e prefere desistir a segurar o `/v1/meta`.
+TIMEOUT_META_SEGUNDOS = 5.0
 
 #: `INFORMATION_SCHEMA.COLUMNS` usa tipos do Standard SQL; normaliza para os do
 #: contrato (`tables.get`): INT64→INTEGER, FLOAT64→FLOAT, BOOL→BOOLEAN.
@@ -59,7 +64,9 @@ class BigQueryServingRepository:
     def _fq(self, table: str) -> str:
         return f"`{self._settings.bq_project}.{self._settings.bq_dataset}.{table}`"
 
-    def _run(self, sql: str, params: Params, *, endpoint: str) -> list[dict[str, Any]]:
+    def _run(
+        self, sql: str, params: Params, *, endpoint: str, timeout_s: float | None = None
+    ) -> list[dict[str, Any]]:
         from google.api_core import exceptions as gexc
         from google.cloud import bigquery
 
@@ -75,7 +82,9 @@ class BigQueryServingRepository:
             job = self._bq().query(
                 sql, job_config=job_config, location=self._settings.bq_location
             )
-            result = job.result()
+            # `timeout_s` só é usado pelo snapshot de publicação (decisão D3):
+            # a espera curta é do cliente, não um teto de bytes da consulta.
+            result = job.result(timeout=timeout_s) if timeout_s is not None else job.result()
             rows = [dict(row.items()) for row in result]
         except (
             gexc.GoogleAPIError,
@@ -240,6 +249,14 @@ class BigQueryServingRepository:
             offset=offset,
         )
         return self._run(sql, params, endpoint="mantenedora_share")
+
+    def get_meta_publicacao(self) -> dict[str, Any] | None:
+        """View de publicação (1 linha). `NULL` de view vazia ⇒ `None`."""
+        sql, params = queries.meta_publicacao(self._fq)
+        rows = self._run(
+            sql, params, endpoint="meta_publicacao", timeout_s=TIMEOUT_META_SEGUNDOS
+        )
+        return rows[0] if rows else None
 
     def get_table_columns(self) -> dict[str, dict[str, str]]:
         tables = ", ".join(f"'{name}'" for name in EXPECTED_COLUMNS)

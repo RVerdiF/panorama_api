@@ -91,6 +91,10 @@ class ServingRepository(Protocol):
         """`mart_market_share` da mantenedora (`entidade_tipo='mantenedora'` fixo)."""
         ...
 
+    def get_meta_publicacao(self) -> dict[str, Any] | None:
+        """Linha única de `meta_publicacao` (run/geração/anos publicados)."""
+        ...
+
     def get_table_columns(self) -> dict[str, dict[str, str]]:
         """{tabela: {coluna: tipo}} das views do contrato (validação de startup)."""
         ...

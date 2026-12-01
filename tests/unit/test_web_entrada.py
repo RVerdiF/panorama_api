@@ -64,7 +64,7 @@ def _settings(*, anos: str = ",".join(str(ano) for ano in ANOS)) -> Settings:
         bq_location="us-central1",
         max_bytes_billed=256 * 1024 * 1024,
         validate_schema_on_startup=False,
-        contract_version="mvp-1",
+        contract_version="mvp-3",
         data_version="dev",
         app_anos_disponiveis=anos,
     )
@@ -251,13 +251,17 @@ def test_raiz_consulta_no_maximo_4_vezes_o_recorte_fixo(entrada_repo: FakeReposi
         test_client.request("GET", INICIO)
         test_client.request("HEAD", INICIO)
 
-    assert 1 <= len(repo.calls) <= 4, repo.calls
-    assert {nome for nome, _ in repo.calls} <= {
+    chamadas = repo.chamadas_de_dados()
+    assert 1 <= len(chamadas) <= 4, repo.calls
+    assert {nome for nome, _ in chamadas} <= {
         "get_market_share",
         "get_market",
         "get_concentracao",
         "get_school_history",
     }, repo.calls
+    # O snapshot de publicação (`meta_publicacao`) é lido no máximo uma vez por
+    # app/TTL — não é custo do render (card t_a47b53c7).
+    assert [nome for nome, _ in repo.calls].count("get_meta_publicacao") <= 1
 
 
 def test_health_continua_json_intacto(cliente: TestClient):
@@ -292,7 +296,7 @@ def test_busca_sem_consulta_lista_o_recorte_com_uma_consulta(
     """Card V6-P4: a abertura lista o recorte (1 consulta), sem pré-busca."""
     html = _get(cliente, BUSCA).text
 
-    chamadas = [n for n in entrada_repo.methods_called() if n != "get_table_columns"]
+    chamadas = [n for n, _ in entrada_repo.chamadas_de_dados()]
     assert chamadas == ["list_escolas_recorte"]
     assert "Nenhuma escola listada ainda" not in html
     assert "Recorte da busca" not in html
