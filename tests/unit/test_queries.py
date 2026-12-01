@@ -124,6 +124,76 @@ def test_share_join_com_mantenedora_e_ordenacao_declarada():
     ]
 
 
+def test_lookup_de_mantenedora_parametriza_a_raiz_com_zero_a_esquerda():
+    sql, params = queries.dim_mantenedora(_fq, cnpj_raiz="00012345")
+
+    assert "WHERE cnpj_raiz_mantenedora = @cnpj_raiz" in sql
+    assert "LIMIT 1" in sql
+    assert params == [("cnpj_raiz", "STRING", "00012345")]
+    # Nenhum valor do cliente no texto do SQL (a raiz continua string).
+    assert "00012345" not in sql
+
+
+def test_share_de_mantenedora_tem_entidade_tipo_literal_e_ordenacao_declarada():
+    sql, params = queries.mantenedora_share(
+        _fq,
+        cnpj_raiz="00012345",
+        ano=2025,
+        etapa="bas",
+        co_municipio=None,
+        limit=50,
+        offset=0,
+    )
+
+    # D3: o tipo de entidade é literal de código, não parâmetro.
+    assert "s.entidade_tipo = 'mantenedora'" in sql
+    assert "entidade_tipo" not in [name for name, _, _ in params]
+    assert "LEFT JOIN `panorama-escola-staging.panorama_serving.dim_mantenedora` AS m" in sql
+    assert "m.cnpj_raiz_mantenedora = s.id_entidade" in sql
+    assert (
+        "ORDER BY s.nu_ano_censo DESC, s.etapa ASC, (s.co_municipio IS NULL), "
+        "s.co_municipio ASC, s.id_entidade ASC" in sql
+    )
+    assert "LIMIT 51 OFFSET 0" in sql
+    assert [name for name, _, _ in params] == ["cnpj_raiz", "ano", "etapa"]
+
+
+def test_share_de_mantenedora_exige_segundo_filtro():
+    with pytest.raises(ValueError):
+        queries.mantenedora_share(
+            _fq,
+            cnpj_raiz="00012345",
+            ano=2025,
+            etapa=None,
+            co_municipio=None,
+            limit=50,
+            offset=0,
+        )
+
+
+@pytest.mark.parametrize(
+    "builder",
+    [
+        lambda: queries.dim_mantenedora(_fq, cnpj_raiz="00012345"),
+        lambda: queries.mantenedora_share(
+            _fq,
+            cnpj_raiz="00012345",
+            ano=2025,
+            etapa="bas",
+            co_municipio=None,
+            limit=50,
+            offset=0,
+        ),
+    ],
+)
+def test_consultas_de_mantenedora_nao_agregam(builder):
+    """D1/D6: dimensão não agrega e o share vem pronto da mart."""
+    sql, _ = builder()
+
+    for termo in ("COUNT(", "SUM(", "GROUP BY"):
+        assert termo not in sql.upper()
+
+
 @pytest.mark.parametrize(
     "builder",
     [
