@@ -127,6 +127,28 @@ derruba o boot (falha fechada).
 - Sem Redis: com `max-instances=3` o pior caso é 3 caches independentes, o que
   é aceitável — um *hit* evita o BigQuery, que é o custo que importa.
 
+## Snapshot de publicação (`meta_publicacao`, card `t_a47b53c7`)
+
+`GET /v1/meta`, o `generation`/`active_run_id` de `/health` e a lista de anos do
+seletor do front vêm da view `meta_publicacao` (1 linha). Custo e política:
+
+| item | valor | motivo |
+|---|---|---|
+| bytes por leitura | **13.049.783** (13,0 MB), medido em 2026-12-01 (`dry_run`) | abaixo do teto de 256 MB |
+| frequência | 1 leitura por instância a cada `API_META_REFRESH_SECONDS` (300 s) | cache in-process; não é por requisição |
+| concorrência | *single-flight* (`threading.Lock`) | N requisições com TTL vencido → **uma** consulta |
+| timeout | 5 s | desistir é melhor que segurar o `/v1/meta` |
+| tentativa falha | conta no TTL | BigQuery fora não é martelado por requisição |
+| boot | **lazy** | o serviço sobe sem esperar o BigQuery (scale-to-zero) |
+| `/health` | `peek()`, nunca consulta | liveness não depende de BigQuery e nunca é 5xx por isso |
+| cache HTTP | `Cache-Control: no-store` em `/v1/meta` | o corpo muda quando a publicação muda, sem `DATA_VERSION`/`APP_BUILD` |
+
+Com `max-instances=3`, o pior caso é **3 leituras/5 min** (~39 MB por 5 min) —
+irrelevante perto da cota de 50 GB/dia, mas visível no orçamento de bytes: é a
+consulta mais frequente da API em número de jobs. `API_META_REFRESH_SECONDS`
+maior reduz custo e aumenta a defasagem do snapshot (a idade é publicada em
+`data.snapshot_idade_segundos`).
+
 ## Cloud Run
 
 | parâmetro | valor | motivo |

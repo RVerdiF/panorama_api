@@ -57,6 +57,15 @@ spec:
               value: us-central1
             - name: API_BQ_MAX_BYTES_BILLED
               value: "268435456"
+            # Versão do contrato declarada pela API (`/health`, `meta`). O que
+            # está publicado de fato vem de `meta_publicacao` (`/v1/meta`).
+            - name: API_CONTRACT_VERSION
+              value: mvp-3
+            # TTL do snapshot de `meta_publicacao` cacheado por instância
+            # (card t_a47b53c7, decisão D3). Uma leitura (~12 MB) a cada 5 min
+            # por instância; `/health` nunca consulta o BigQuery.
+            - name: API_META_REFRESH_SECONDS
+              value: "300"
             # Invalida o cache HTTP (ETag/LRU) a cada publicação de dados.
             - name: DATA_VERSION
               value: "${DATA_VERSION}"
@@ -67,6 +76,9 @@ spec:
               value: "${APP_BUILD}"
             # Anos do seletor das telas de mercado (card F5). Obrigatório: sem
             # esta variável o app falha no boot (mesma política de DATA_VERSION).
-            # Só anos publicados; o maior é o padrão da tela.
+            # É o **fallback**: o runtime prefere `meta_publicacao.anos_disponiveis`
+            # (card t_a47b53c7, decisão D5) e só publica o aviso
+            # `ANOS_DE_FALLBACK_ENV` quando cai aqui. Valor alinhado ao serving
+            # publicado (mvp-3: 2020–2025).
             - name: APP_ANOS_DISPONIVEIS
-              value: "2021,2022,2023,2024,2025"
+              value: "2020,2021,2022,2023,2024,2025"

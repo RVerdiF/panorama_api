@@ -142,10 +142,15 @@ Parâmetros em `infra/cloud-run/service.yaml` (fonte única, guardado por
 | porta | `8080` (via `$PORT`) | — |
 
 `env` do manifesto: `BQ_PROJECT`, `BQ_DATASET`, `BQ_LOCATION`,
-`API_BQ_MAX_BYTES_BILLED` (256 MB, decisão D2), `DATA_VERSION`, `APP_BUILD`
-(identificador do deploy de código; invalida ETag/LRU, card F8),
-`APP_ANOS_DISPONIVEIS` (anos do seletor das telas de mercado, CSV crescente; o
-maior é o padrão e ausência/invalidade derruba o boot — card F5).
+`API_BQ_MAX_BYTES_BILLED` (256 MB, decisão D2), `API_CONTRACT_VERSION` (`mvp-3`,
+versão **declarada**), `API_META_REFRESH_SECONDS` (300 s: TTL do snapshot de
+`meta_publicacao` por instância — a leitura é lazy e *single-flight*, então o
+boot nunca espera o BigQuery), `DATA_VERSION`, `APP_BUILD` (identificador do
+deploy de código; invalida ETag/LRU, card F8), `APP_ANOS_DISPONIVEIS` (anos do
+seletor das telas de mercado, CSV crescente; ausência/invalidade derruba o boot
+— card F5). Desde o card `t_a47b53c7` o env de anos é **fallback**: o runtime
+usa `meta_publicacao.anos_disponiveis` e só cai nele (com o aviso
+`ANOS_DE_FALLBACK_ENV`) quando não há snapshot publicado.
 
 **Autenticação:** o serviço sobe **sem** acesso público. Não há binding
 `allUsers`/`roles/run.invoker` para `allUsers` e o deploy não usa
@@ -202,6 +207,16 @@ URL=$(gcloud run services describe panorama-api --region us-central1 \
         --project panorama-escola-staging --format='value(status.url)')
 TOKEN=$(gcloud auth print-identity-token)
 curl -s -w '\nHTTP=%{http_code}\n' -H "Authorization: Bearer $TOKEN" "$URL/health"
-# {"status":"ok","version":"0.1.0","contract":"serving-marts/mvp-1"}
+# {"status":"ok","version":"0.1.0","contract":"serving-marts/mvp-3","generation":null,"active_run_id":null}
 # HTTP=200
+```
+
+`generation`/`active_run_id` são `null` enquanto nenhum snapshot de
+`meta_publicacao` estiver em memória (o `/health` não consulta o BigQuery). Para
+ver o que está publicado — e a idade do snapshot — use `/v1/meta`:
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" "$URL/v1/meta"
+# {"data":{"active_run_id":"<run>","generation":N,"published_at":"...","anos_disponiveis":[...],
+#          "ano_mais_recente":AAAA,"snapshot_idade_segundos":N},"meta":{...}}
 ```

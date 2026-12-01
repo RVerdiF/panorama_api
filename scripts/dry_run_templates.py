@@ -44,6 +44,9 @@ SAMPLES: dict[str, dict[str, object]] = {
         "nu_ano_censo": 2024,
         "etapa": "fund_ai",
     },
+    # View de publicação: 1 linha, sem filtro (mede o custo da leitura do
+    # snapshot usada por `/v1/meta` e pela lista de anos do front).
+    "meta_publicacao": {},
 }
 
 

@@ -1,4 +1,4 @@
-# API v1 — implementação do contrato `serving-marts` / `mvp-1`
+# API v1 — implementação do contrato `serving-marts` / `mvp-3`
 
 Card `t_51cb08b2`. Spec canônica: `api-v1-contrato.md` §10 + regras comuns do 2b
 (`t_7761f96d-regras-resposta.md`), com as emendas do gateway de 2026-11-17.
@@ -39,7 +39,7 @@ Card `t_51cb08b2`. Spec canônica: `api-v1-contrato.md` §10 + regras comuns do 
   "data": "<objeto ou lista>",
   "meta": {
     "contract": "serving-marts",
-    "contract_version": "mvp-1",
+    "contract_version": "mvp-3",
     "ano_referencia": 2025,
     "etapa": "bas",
     "universo": "escolas_mg",
@@ -60,9 +60,11 @@ Card `t_51cb08b2`. Spec canônica: `api-v1-contrato.md` §10 + regras comuns do 
   obtido somando subetapas).
 - `meta.universo`: `escolas_mg` (dim_escola/mart_escola),
   `privadas_ativas_mg` (indicadores/competidores),
-  `escolas_ativas_mg` (mercado/share).
-- `meta.avisos`: códigos como `IS_ABAIXO_PORTE` e
-  `METODOLOGIA_INCOMPARAVEL_<ano>`.
+  `escolas_ativas_mg` (mercado/share), `publicacao` (só `/v1/meta`, que descreve
+  a publicação e não um recorte de escolas).
+- `meta.avisos`: códigos como `IS_ABAIXO_PORTE`,
+  `METODOLOGIA_INCOMPARAVEL_<ano>` e `ANOS_DE_FALLBACK_ENV` (lista de anos veio
+  do ambiente porque não havia snapshot publicado).
 - `meta.cobertura`: obrigatório onde há agregado. Em `mart_mercado` a cobertura é
   **por etapa**, então ela aparece em cada item e em `meta` só quando a resposta
   tem uma única linha — não se agregam 9 etapas inventando somas.
@@ -98,7 +100,49 @@ existente sem linhas de share).
 
 ### `GET /health`
 Liveness puro: não toca no BigQuery.
-`{"status":"ok","version":"<app>","contract":"serving-marts/mvp-1"}`.
+`{"status":"ok","version":"<app>","contract":"serving-marts/mvp-3","generation":null,"active_run_id":null}`.
+`generation`/`active_run_id` vêm do snapshot em memória de `meta_publicacao`
+(`/v1/meta` aquece o cache) e são `null` enquanto não houver snapshot — o
+handler **nunca** dispara a leitura e nunca responde 5xx por causa do BigQuery.
+
+### `GET /v1/meta`
+O que está **publicado** no serving, lido de `meta_publicacao` (1 linha,
+derivada de `__publish_pointer`; a API nunca lê o ponteiro cru). Sem parâmetros
+(qualquer query string → 400). Envelope `{data, meta}` — **sem `page`**:
+
+```json
+{
+  "data": {
+    "active_run_id": "<run>",
+    "generation": 9,
+    "published_at": "2026-11-24T13:50:47Z",
+    "anos_disponiveis": [2020, 2021, 2022, 2023, 2024, 2025],
+    "ano_mais_recente": 2025,
+    "snapshot_idade_segundos": 0
+  },
+  "meta": {
+    "contract": "serving-marts",
+    "contract_version": "mvp-3",
+    "ano_referencia": 2025,
+    "etapa": null,
+    "universo": "publicacao",
+    "fonte": {"orgao": "INEP", "base": "Censo Escolar", "tabela": "meta_publicacao"},
+    "avisos": []
+  }
+}
+```
+
+- `data` tem exatamente as 5 colunas da view + `snapshot_idade_segundos` (idade
+  do cache in-process, TTL `API_META_REFRESH_SECONDS`, default 300 s).
+- **`503 FONTE_INDISPONIVEL`** só quando não existe snapshot algum (view vazia
+  ou BigQuery fora na primeira leitura). Snapshot **velho** é `200` e sinaliza a
+  idade — o dado continua sendo o último publicado.
+- `anos_disponiveis` é a fonte real do seletor de ano do front e da validação de
+  `ano`; `APP_ANOS_DISPONIVEIS` é apenas fallback e, quando usado, aparece
+  `ANOS_DE_FALLBACK_ENV` em `meta.avisos`.
+- A resposta sai com `Cache-Control: no-store`: ela muda quando a publicação
+  muda, sem deploy de código, então o cache HTTP de 1 dia do `/v1` mentiria (o
+  middleware respeita o veto e não a guarda no LRU).
 
 ### `GET /v1/schools`
 `q` (contém, case-insensitive, 3–100 chars), `co_entidade`, `co_municipio`,
@@ -212,6 +256,17 @@ inexistente → 404.
    municipal: `meta.definicoes.competidores` carrega a definição obrigatória e
    não há campo, filtro ou parâmetro de proximidade/raio.
 
+10. **`/v1/meta` não é cacheado pelo middleware.** O corpo depende do run
+    publicado (`meta_publicacao`), que muda sem `DATA_VERSION`/`APP_BUILD`; por
+    isso o handler responde `Cache-Control: no-store` e o `HttpCacheMiddleware`
+    não guarda a resposta no LRU nem emite `ETag`. O snapshot continua em cache
+    in-process pelo TTL de `API_META_REFRESH_SECONDS`.
+11. **Anos do seletor vêm do snapshot publicado.** `web/routes.py`,
+    `web/dados.py`, `services/recorte.py` e `services/indice.py` usam a lista
+    resolvida por `dados.anos()` (snapshot > `APP_ANOS_DISPONIVEIS`); o env virou
+    fallback explícito, sinalizado por `ANOS_DE_FALLBACK_ENV`. Nenhum endpoint
+    dependia de `/v1/markets` para isso — a correção do diagnóstico está aqui.
+
 ## Custo por consulta (dry-run contra `panorama-escola-staging`, sem faturamento)
 
 | consulta | bytes |
@@ -223,7 +278,15 @@ inexistente → 404.
 | `indicators` | 21,8 MB |
 | `market` | 21,2 MB |
 | `competidores` | 14,6 MB |
+| `meta_publicacao` (snapshot de `/v1/meta`) | 13.049.783 bytes (13,0 MB) |
 | `municipio` | 1,2 MB |
+
+Medição do `meta_publicacao` em **2026-12-01** (`dry_run_templates.py` contra
+`panorama-escola-staging`, sem faturamento): `13.049.783` bytes, abaixo do teto
+de 256 MB. É a leitura mais frequente da API em número de requisições, mas
+**não** por requisição: um snapshot por instância a cada
+`API_META_REFRESH_SECONDS` (default 300 s), com refresh *single-flight* — N
+requisições concorrentes com o TTL vencido geram **uma** consulta.
 
 O teto canônico é **256 MB** (`API_BQ_MAX_BYTES_BILLED` = `268435456`), decisão
 D2 do `t_ec4d1b26`: todas as consultas acima passam, com folga menor na de share
