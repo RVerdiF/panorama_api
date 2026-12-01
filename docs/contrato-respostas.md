@@ -27,7 +27,7 @@ zeros (ver R5).
 | `contract` / `contract_version` | `panorama_escola/publish/marts_contract.json` → `serving-marts` / `mvp-1` | par fixado em um único ponto do código (`src/panorama_api/contract.py`), sobrescrevível por `API_CONTRACT_VERSION` quando o contrato virar `mvp-2` |
 | `ano_referencia` | `nu_ano_censo` (not_null em todos os marts) | ano efetivamente servido; `null` quando a resposta não tem recorte de ano (ex.: dimensão corrente) |
 | `etapa` | `etapa` | enum `bas`, `creche`, `pre`, `fund_ai`, `fund_af`, `med`, `prof`, `eja`, `esp`. `bas` é o total oficial (`qt_mat_bas`) — **nunca** somar subetapas para obtê-lo. `null` quando a resposta cobre as 9 etapas |
-| `universo` | recorte populacional do endpoint | `escolas_ativas_mg` (mercado, share, concentração), `privadas_ativas_mg` (indicadores, competidores), `escolas_mg` (`dim_escola`/`mart_escola`, que incluem escolas inativas) |
+| `universo` | recorte populacional do endpoint | `escolas_ativas_mg` (mercado, share, share de mantenedora), `privadas_ativas_mg` (indicadores, competidores), `escolas_mg` (`dim_escola`/`mart_escola`/`dim_mantenedora`, que incluem escolas inativas e redes sem escola ativa) |
 | `fonte` | INEP — Censo Escolar, via `serving-marts` | `{"orgao":"INEP","base":"Censo Escolar","tabela":"<mart ou view>"}` — a tabela apontada é sempre uma view estável do contrato |
 | `cobertura` | contagens `n_escolas_*` do `mart_mercado` | obrigatório onde a resposta tem agregado; ver R3 |
 | `avisos` | `is_abaixo_porte`, `flg_metodologia_incomparavel` | lista de códigos aplicáveis (ex.: `IS_ABAIXO_PORTE`, `METODOLOGIA_INCOMPARAVEL_<ano>`); lista vazia quando não há |
@@ -36,7 +36,22 @@ zeros (ver R5).
 `meta.universo` não tem valor `brasil`: a v1 é MG-only e nenhum endpoint serve
 recorte nacional. `escolas_mg` é um valor adicional ao plano 2b, necessário porque
 `dim_escola`/`mart_escola` incluem escolas não ativas — reutilizar
-`escolas_ativas_mg` nesses endpoints seria incorreto.
+`escolas_ativas_mg` nesses endpoints seria incorreto. Vale o mesmo para
+`dim_mantenedora`: a dimensão publica 4.050 redes e não é um recorte de "ativas".
+
+### Mantenedora (`/v1/mantenedoras`)
+- `GET /v1/mantenedoras/{cnpj_raiz}` devolve **só** as 5 colunas de
+  `dim_mantenedora` (`cnpj_raiz_mantenedora`, `cnpj_completo_amostra`,
+  `no_municipio_principal`, `nu_ano_ultimo_registro`, `no_grupo`): nenhum
+  `COUNT`/`SUM`/`GROUP BY`, nenhum KPI da rede. `meta.universo = escolas_mg` e
+  `meta.ano_referencia = nu_ano_ultimo_registro`.
+- `no_grupo` é **rótulo estável do censo** (`'Rede CNPJ <raiz>'`), não razão
+  social nem nome fantasia do grupo econômico. A definição vai em
+  `meta.definicoes.no_grupo`; razão social exigiria enriquecimento da Receita
+  Federal, que o `mvp-1` não tem.
+- `GET /v1/mantenedoras/{cnpj_raiz}/share` usa
+  `mart_market_share.entidade_tipo = 'mantenedora'` **fixo no SQL** (não é
+  parâmetro de query) e expõe isso em `meta.definicoes.entidade_tipo`.
 
 ## R2. NULL ≠ 0 (AGENTS.md §6)
 
@@ -65,6 +80,11 @@ recorte nacional. `escolas_mg` é um valor adicional ao plano 2b, necessário po
   `is_tx_aband_med_t_missing` etc. A API não inventa flag que o mart não tem.
 - Ausência legítima de linha é `200` com `data: []` (ex.: busca por nome sem
   resultado). Ausência de **dado** nunca é convertida em zero.
+- **Mantenedora (rede).** `no_grupo` nulo continua `null` (rede sem rótulo de
+  grupo publicado) e não vira string vazia. No share da rede, raiz existente sem
+  linha no recorte responde **200** com `data.items: []` e `page.returned: 0`;
+  um item presente traz os valores da mart **sem recalcular** percentuais — e um
+  município ausente da resposta não é 0% de share.
 
 ## R3. Histórico da escola e `mart_mercado`
 

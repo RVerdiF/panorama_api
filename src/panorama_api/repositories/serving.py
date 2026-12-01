@@ -74,6 +74,23 @@ class ServingRepository(Protocol):
         """Índice de municípios (V4-4b): 1 linha por município de MG, etapa `bas`."""
         ...
 
+    def get_mantenedora(self, cnpj_raiz: str) -> dict[str, Any] | None:
+        """Linha de `dim_mantenedora` (5 colunas); `None` quando a raiz não existe."""
+        ...
+
+    def get_mantenedora_share(
+        self,
+        *,
+        cnpj_raiz: str,
+        ano: int,
+        etapa: str | None,
+        co_municipio: str | None,
+        limit: int,
+        offset: int,
+    ) -> list[dict[str, Any]]:
+        """`mart_market_share` da mantenedora (`entidade_tipo='mantenedora'` fixo)."""
+        ...
+
     def get_table_columns(self) -> dict[str, dict[str, str]]:
         """{tabela: {coluna: tipo}} das views do contrato (validação de startup)."""
         ...

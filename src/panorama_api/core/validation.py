@@ -13,6 +13,8 @@ from panorama_api.core.errors import bad_request, invalid
 
 CO_ENTIDADE_RE = re.compile(r"^\d{8}$")
 CO_MUNICIPIO_RE = re.compile(r"^31\d{5}$")
+#: CNPJ raiz da mantenedora: 8 dígitos, string (zero à esquerda é significativo).
+CNPJ_RAIZ_RE = re.compile(r"^\d{8}$")
 
 ANO_MIN = 2000
 ANO_MAX = 2100
@@ -36,6 +38,17 @@ def co_municipio(value: str, *, loc: str = "path") -> str:
         raise invalid(
             "co_municipio deve ter 7 dígitos e pertencer a MG (prefixo 31)",
             loc=(loc, "co_municipio"),
+        )
+    return value
+
+
+def cnpj_raiz(value: str, *, loc: str = "path") -> str:
+    """CNPJ raiz da mantenedora: 8 dígitos como string (nunca vira número)."""
+    value = (value or "").strip()
+    if not CNPJ_RAIZ_RE.match(value):
+        raise invalid(
+            "cnpj_raiz deve ter 8 dígitos (raiz do CNPJ como string)",
+            loc=(loc, "cnpj_raiz"),
         )
     return value
 
