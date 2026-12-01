@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from panorama_api.config import Settings
 from panorama_api.core.errors import ano_fora_do_contrato
 from panorama_api.repositories.serving import ServingRepository
+from panorama_api.services.meta import AnosResolvidos, resolver_anos
 
 
 @dataclass(frozen=True)
@@ -85,12 +86,18 @@ def indice_municipios(
     settings: Settings,
     *,
     ano: int,
+    anos: AnosResolvidos | None = None,
 ) -> IndiceMunicipios:
-    """Devolve o índice de municípios do ano, com KPIs somados em Python."""
-    if ano not in settings.anos_disponiveis:
+    """Devolve o índice de municípios do ano, com KPIs somados em Python.
+
+    `anos` é a lista resolvida pelo chamador (snapshot publicado >
+    `APP_ANOS_DISPONIVEIS`); sem ela vale o ambiente.
+    """
+    resolvidos = resolver_anos(settings, anos)
+    if ano not in resolvidos.anos:
         raise ano_fora_do_contrato(
-            f"ano {ano} fora de APP_ANOS_DISPONIVEIS "
-            f"({', '.join(str(item) for item in settings.anos_disponiveis)})"
+            f"ano {ano} fora dos anos disponíveis "
+            f"({', '.join(str(item) for item in resolvidos.anos)})"
         )
 
     rows = repository.get_indice_municipios(ano=ano)

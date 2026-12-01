@@ -1,9 +1,13 @@
-"""Constantes do contrato de serving (`serving-marts` / `mvp-1`).
+"""Constantes do contrato de serving (`serving-marts` / `mvp-3`).
 
 Fonte: `panorama_escola/publish/marts_contract.json` (o repositório de dados não é
 deployado junto com a API, então o par contrato/versão é fixado aqui — único ponto
-do código — e pode ser sobrescrito por `API_CONTRACT_VERSION` quando o contrato virar
-`mvp-2`).
+do código — e pode ser sobrescrito por `API_CONTRACT_VERSION`).
+
+A versão declarada aqui **não** é a verdade de runtime: quem prova que o dataset
+corresponde ao contrato é a validação de schema do startup
+(`repositories/expected_schema.py` + `core/startup.py`). O que está publicado
+(run, geração, anos) vem de `meta_publicacao` (`GET /v1/meta`).
 """
 
 from __future__ import annotations
@@ -11,7 +15,7 @@ from __future__ import annotations
 from typing import Final, Literal
 
 CONTRACT: Final = "serving-marts"
-CONTRACT_VERSION_DEFAULT: Final = "mvp-1"
+CONTRACT_VERSION_DEFAULT: Final = "mvp-3"
 
 #: `fonte` de todo payload de dados (2b R1).
 FONTE_ORGAO: Final = "INEP"
@@ -52,6 +56,10 @@ ENTIDADES_TIPO: Final[tuple[EntidadeTipo, ...]] = ("escola", "mantenedora")
 UNIVERSO_ESCOLAS_MG: Final = "escolas_mg"
 UNIVERSO_PRIVADAS_ATIVAS_MG: Final = "privadas_ativas_mg"
 UNIVERSO_ESCOLAS_ATIVAS_MG: Final = "escolas_ativas_mg"
+#: `meta.universo` do `GET /v1/meta`: a resposta não é recorte de escolas, ela
+#: descreve a **publicação** (`meta_publicacao`, 1 linha). Nenhum endpoint de
+#: dados usa este valor.
+UNIVERSO_PUBLICACAO: Final = "publicacao"
 
 #: Definição publicada em `meta.definicoes` e no OpenAPI (2b R4:
 #: `retencao_liquida_proxy_pct` nunca é "evasão").

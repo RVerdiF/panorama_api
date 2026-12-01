@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     validate_schema_on_startup: bool = Field(
         default=True, alias="API_VALIDATE_SCHEMA_ON_STARTUP"
     )
+    #: TTL do cache in-process de `meta_publicacao` (card `t_a47b53c7`, D3). A
+    #: leitura é lazy e `single-flight`; o TTL conta da última tentativa, então
+    #: um BigQuery indisponível não é consultado a cada requisição.
+    api_meta_refresh_seconds: int = Field(default=300, alias="API_META_REFRESH_SECONDS")
     contract_version: str = Field(
         default=CONTRACT_VERSION_DEFAULT, alias="API_CONTRACT_VERSION"
     )
@@ -79,6 +83,14 @@ class Settings(BaseSettings):
     def _positive(cls, value: int) -> int:
         if value <= 0:
             raise ValueError("API_BQ_MAX_BYTES_BILLED deve ser positivo")
+        return value
+
+    @field_validator("api_meta_refresh_seconds")
+    @classmethod
+    def _ttl_positivo(cls, value: int) -> int:
+        # TTL zero/negativo faria toda requisição consultar `meta_publicacao`.
+        if value <= 0:
+            raise ValueError("API_META_REFRESH_SECONDS deve ser positivo")
         return value
 
     @field_validator("data_version", "app_build")

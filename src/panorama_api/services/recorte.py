@@ -26,6 +26,7 @@ from panorama_api.repositories.queries import (
 )
 from panorama_api.repositories.serving import ServingRepository
 from panorama_api.schemas.common import Meta, Page, build_meta, page_from
+from panorama_api.services.meta import AnosResolvidos, resolver_anos
 
 #: Vocabulário aceito pela tela (a allowlist SQL é a fonte; aqui só as chaves).
 ORDENS: frozenset[str] = frozenset(ORDENACAO_RECORTE)
@@ -89,12 +90,19 @@ def escolas_recorte(
     direcao: str,
     limit: int,
     offset: int,
+    anos: AnosResolvidos | None = None,
 ) -> RecorteEscolas:
-    """Uma consulta: a página do recorte, com `has_more` por `LIMIT L+1`."""
-    if ano not in settings.anos_disponiveis:
+    """Uma consulta: a página do recorte, com `has_more` por `LIMIT L+1`.
+
+    `anos` é a lista **resolvida** (snapshot publicado > `APP_ANOS_DISPONIVEIS`)
+    montada pelo chamador; sem ela vale o ambiente. Quando veio do ambiente, o
+    `meta.avisos` da resposta carrega `ANOS_DE_FALLBACK_ENV`.
+    """
+    resolvidos = resolver_anos(settings, anos)
+    if ano not in resolvidos.anos:
         raise ano_fora_do_contrato(
-            f"ano {ano} fora de APP_ANOS_DISPONIVEIS "
-            f"({', '.join(str(item) for item in settings.anos_disponiveis)})"
+            f"ano {ano} fora dos anos disponíveis "
+            f"({', '.join(str(item) for item in resolvidos.anos)})"
         )
 
     fetched = repository.list_escolas_recorte(
@@ -115,6 +123,7 @@ def escolas_recorte(
         etapa="bas",
         universo=UNIVERSO_ESCOLAS_MG,
         tabela=TABELA_RECORTE,
+        avisos=resolvidos.avisos,
     )
     return RecorteEscolas(ano=ano, linhas=[_linha(row) for row in rows], page=page, meta=meta)
 
