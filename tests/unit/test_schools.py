@@ -17,7 +17,7 @@ def test_busca_por_nome_devolve_envelope_completo(client, repository):
     assert _envelope_keys(body) == {"data", "meta", "page"}
     meta = body["meta"]
     assert meta["contract"] == "serving-marts"
-    assert meta["contract_version"] == "mvp-1"
+    assert meta["contract_version"] == "mvp-3"
     assert meta["ano_referencia"] == 2025
     assert meta["etapa"] == "bas"
     assert meta["universo"] == "escolas_mg"

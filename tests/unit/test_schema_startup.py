@@ -59,6 +59,60 @@ def test_tabela_ausente_derruba_o_startup(settings):
     assert "mart_market_share" in str(excinfo.value)
 
 
+# -- view de publicação (`meta_publicacao`, card t_a47b53c7) -------------------
+
+
+def test_startup_cobre_a_view_de_publicacao(settings):
+    """A view nova entra na validação: sem ela, o `/v1/meta` não pode subir."""
+    schema = full_schema()
+    assert "meta_publicacao" in schema
+    del schema["meta_publicacao"]
+    app = create_app(settings=settings, repository=FakeRepository(schema=schema))
+
+    with pytest.raises(SchemaValidationError) as excinfo:
+        with TestClient(app):
+            pass
+
+    assert "meta_publicacao" in str(excinfo.value)
+
+
+def test_startup_aceita_anos_disponiveis_como_array_de_int64():
+    """`INFORMATION_SCHEMA` reporta `ARRAY<INT64>`; o contrato espera isso."""
+    from panorama_api.repositories.bigquery_repo import normalize_type
+    from panorama_api.repositories.expected_schema import ARRAY_INT64
+
+    assert normalize_type("ARRAY<INT64>") == ARRAY_INT64
+    # O schema completo (com a view real) sobe sem erro.
+    validate_schema(FakeRepository())
+
+
+def test_startup_recusa_array_de_outro_tipo(settings):
+    """A aceitação do array é específica: `ARRAY<STRING>` continua divergente."""
+    schema = full_schema()
+    schema["meta_publicacao"]["anos_disponiveis"] = "ARRAY<STRING>"
+    app = create_app(settings=settings, repository=FakeRepository(schema=schema))
+
+    with pytest.raises(SchemaValidationError) as excinfo:
+        with TestClient(app):
+            pass
+
+    mensagem = str(excinfo.value)
+    assert "meta_publicacao.anos_disponiveis" in mensagem
+    assert "ARRAY<STRING>" in mensagem
+
+
+def test_startup_recusa_published_at_como_string(settings):
+    schema = full_schema()
+    schema["meta_publicacao"]["published_at"] = "STRING"
+    app = create_app(settings=settings, repository=FakeRepository(schema=schema))
+
+    with pytest.raises(SchemaValidationError) as excinfo:
+        with TestClient(app):
+            pass
+
+    assert "meta_publicacao.published_at" in str(excinfo.value)
+
+
 def test_validacao_pode_ser_desligada_por_env():
     settings = Settings(validate_schema_on_startup=False)
     schema = _schema_sem("dim_escola", "no_entidade")

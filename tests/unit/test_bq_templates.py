@@ -34,6 +34,8 @@ SAMPLE_FILTERS: dict[str, dict[str, object]] = {
         "nu_ano_censo": 2024,
         "etapa": "fund_ai",
     },
+    # View de publicação: linha única, sem filtro de cliente (`single_row`).
+    "meta_publicacao": {},
 }
 
 
@@ -85,8 +87,60 @@ def test_parametros_usados_e_declarados_coincidem(name: str) -> None:
 
 @pytest.mark.parametrize("name", sorted(TEMPLATES))
 def test_toda_consulta_tem_ancora_geografica(name: str) -> None:
-    required = TEMPLATES[name].required_names()
+    template = TEMPLATES[name]
+    if template.single_row:
+        # Exceção explícita e fechada: view de publicação (1 linha, sem filtro
+        # de cliente). `validate()` exige `row_cap=1` e zero cláusulas.
+        assert template.columns
+        assert template.row_cap == 1
+        return
+    required = template.required_names()
     assert required & GEO_ANCHORS, f"{name} permitiria scan sem filtro geográfico"
+
+
+def test_publicacao_e_linha_unica_sem_filtro() -> None:
+    template = TEMPLATES["meta_publicacao"]
+
+    assert template.single_row is True
+    assert template.required_names() == frozenset()
+    sql = template.render(
+        BigQuerySettings(project="p", dataset="serving"), _plan(template), frozenset()
+    )
+    assert "FROM serving.meta_publicacao" in sql
+    assert "WHERE" not in sql
+    assert sql.rstrip().endswith("LIMIT @row_cap")
+
+
+def test_single_row_rejeita_filtro_de_cliente() -> None:
+    broken = QueryTemplate(
+        name="single_row_com_filtro",
+        relation="{dataset}.meta_publicacao",
+        columns=("generation",),
+        clauses=(
+            FilterClause(
+                "co_municipio",
+                "co_municipio = @co_municipio",
+                ParamSpec("co_municipio", ParamType.STRING),
+                required=True,
+            ),
+        ),
+        row_cap=1,
+        single_row=True,
+    )
+    with pytest.raises(TemplateError):
+        broken.validate()
+
+
+def test_single_row_exige_row_cap_um() -> None:
+    broken = QueryTemplate(
+        name="single_row_sem_teto",
+        relation="{dataset}.meta_publicacao",
+        columns=("generation",),
+        row_cap=1000,
+        single_row=True,
+    )
+    with pytest.raises(TemplateError):
+        broken.validate()
 
 
 def test_regra_do_card_em_share_e_concentracao() -> None:

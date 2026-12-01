@@ -49,7 +49,7 @@ def _settings(*, data_version: str = "2026.11.17", app_build: str = "build-a") -
         bq_location="us-central1",
         max_bytes_billed=256 * 1024 * 1024,
         validate_schema_on_startup=False,
-        contract_version="mvp-1",
+        contract_version="mvp-3",
         data_version=data_version,
         app_build=app_build,
     )
