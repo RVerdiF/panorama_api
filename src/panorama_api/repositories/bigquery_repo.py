@@ -224,6 +224,32 @@ class BigQueryServingRepository:
         sql, params = queries.indice_municipios(self._fq, ano=ano)
         return self._run(sql, params, endpoint="indice_municipios")
 
+    def get_mantenedora(self, cnpj_raiz: str) -> dict[str, Any] | None:
+        sql, params = queries.dim_mantenedora(self._fq, cnpj_raiz=cnpj_raiz)
+        rows = self._run(sql, params, endpoint="mantenedora")
+        return rows[0] if rows else None
+
+    def get_mantenedora_share(
+        self,
+        *,
+        cnpj_raiz: str,
+        ano: int,
+        etapa: str | None,
+        co_municipio: str | None,
+        limit: int,
+        offset: int,
+    ) -> list[dict[str, Any]]:
+        sql, params = queries.mantenedora_share(
+            self._fq,
+            cnpj_raiz=cnpj_raiz,
+            ano=ano,
+            etapa=etapa,
+            co_municipio=co_municipio,
+            limit=limit,
+            offset=offset,
+        )
+        return self._run(sql, params, endpoint="mantenedora_share")
+
     def get_meta_publicacao(self) -> dict[str, Any] | None:
         """View de publicação (1 linha). `NULL` de view vazia ⇒ `None`."""
         sql, params = queries.meta_publicacao(self._fq)

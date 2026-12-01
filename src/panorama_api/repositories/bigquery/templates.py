@@ -21,7 +21,6 @@ template               obrigatórios
 ``market``             ``co_municipio``, ``nu_ano_censo``
 ``market_share``       ``co_municipio``, ``nu_ano_censo``, ``etapa``
 ``market_concentration`` ``co_municipio``, ``nu_ano_censo``, ``etapa``
-``meta_publicacao``    — (``single_row``: 1 linha, sem filtro de cliente)
 =====================  ==========================================
 
 Onde o contrato da API permite omitir ``etapa`` (``/markets`` devolve as 9
@@ -81,11 +80,6 @@ class QueryTemplate:
     keyset_columns: tuple[KeysetColumn, ...] = ()
     max_page_size: int | None = None
     row_cap: int | None = None
-    #: View de **linha única sem filtro de cliente** (`meta_publicacao`): não
-    #: tem âncora geográfica porque não é recorte — o `row_cap=1` fecha a
-    #: consulta em uma linha. Opt-in explícito: nenhum outro template pode
-    #: ficar sem cláusula obrigatória por engano.
-    single_row: bool = False
     cross_checks: tuple[Callable[[Mapping[str, Any]], None], ...] = ()
 
     # -- validação estrutural (import) ------------------------------------
@@ -104,15 +98,7 @@ class QueryTemplate:
         params = [clause.spec.name for clause in self.clauses]
         if len(set(params)) != len(params):
             raise TemplateError(f"{self.name}: parâmetros duplicados")
-        if self.single_row:
-            # View de publicação: 1 linha e zero filtro de cliente.
-            if self.clauses:
-                raise TemplateError(f"{self.name}: single_row não aceita filtro de cliente")
-            if self.pagination is not PaginationMode.NONE:
-                raise TemplateError(f"{self.name}: single_row não é paginado")
-            if self.row_cap != 1:
-                raise TemplateError(f"{self.name}: single_row exige row_cap=1")
-        elif not any(clause.required and clause.name in GEO_ANCHORS for clause in self.clauses):
+        if not any(clause.required and clause.name in GEO_ANCHORS for clause in self.clauses):
             raise TemplateError(f"{self.name}: sem âncora geográfica obrigatória")
         if self.pagination is PaginationMode.KEYSET:
             if not self.keyset_columns:
@@ -387,16 +373,6 @@ _CONCENTRACAO_COLUMNS: tuple[str, ...] = (
     "soma_share_pct",
 )
 
-#: View de publicação (mvp-2+): as 5 colunas, 1 linha, derivada do ponteiro.
-#: Nenhuma agregação — o run/geração/anos já vêm prontos (decisão D7).
-_META_PUBLICACAO_COLUMNS: tuple[str, ...] = (
-    "active_run_id",
-    "generation",
-    "published_at",
-    "anos_disponiveis",
-    "ano_mais_recente",
-)
-
 
 def _build_templates() -> dict[str, QueryTemplate]:
     templates = [
@@ -500,17 +476,6 @@ def _build_templates() -> dict[str, QueryTemplate]:
                 FilterClause("etapa", "etapa = @etapa", ETAPA, required=True),
             ),
             order_by="recorte ASC, nivel ASC",
-        ),
-        # Publicação ativa: 1 linha, sem filtro de cliente e sem âncora
-        # geográfica (`single_row`). É medido pelo `dry_run_templates.py`
-        # porque é a consulta mais cara por leitura (~12 MB): o custo é
-        # amortizado pelo TTL do `MetaRuntime`, não por requisição.
-        QueryTemplate(
-            name="meta_publicacao",
-            relation="{dataset}.meta_publicacao",
-            columns=_META_PUBLICACAO_COLUMNS,
-            row_cap=1,
-            single_row=True,
         ),
     ]
     registry: dict[str, QueryTemplate] = {}

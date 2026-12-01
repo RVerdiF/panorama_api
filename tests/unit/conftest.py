@@ -266,6 +266,20 @@ def share_row(**overrides: Any) -> dict[str, Any]:
     return row
 
 
+def mantenedora_row(**overrides: Any) -> dict[str, Any]:
+    """Linha de `dim_mantenedora` (as 5 colunas publicadas)."""
+    row = null_row(
+        "dim_mantenedora",
+        cnpj_raiz_mantenedora="00012345",
+        cnpj_completo_amostra="00012345000190",
+        no_municipio_principal="BELO HORIZONTE",
+        nu_ano_ultimo_registro=2025,
+        no_grupo="Rede CNPJ 00012345",
+    )
+    row.update(overrides)
+    return row
+
+
 def municipio_row(**overrides: Any) -> dict[str, Any]:
     row = null_row(
         "dim_geografia",
@@ -314,6 +328,7 @@ class FakeRepository:
         indice: list[dict[str, Any]] | None = None,
         recorte: list[dict[str, Any]] | None = None,
         meta_publicacao: dict[str, Any] | None = None,
+        mantenedoras: list[dict[str, Any]] | None = None,
     ) -> None:
         self.schema = schema if schema is not None else full_schema()
         self.schools = schools or []
@@ -329,6 +344,8 @@ class FakeRepository:
         self.recorte = recorte or []
         #: Linha de `meta_publicacao` (None = nada publicado ⇒ `/v1/meta` 503).
         self.meta_publicacao = meta_publicacao
+        #: Linhas de `dim_mantenedora` (dimensão da rede).
+        self.mantenedoras = mantenedoras or []
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.errors: dict[str, Exception] = {}
 
@@ -480,6 +497,36 @@ class FakeRepository:
     def get_indice_municipios(self, **kwargs: Any) -> list[dict[str, Any]]:
         self._record("get_indice_municipios", kwargs)
         return [dict(row) for row in self.indice]
+
+    def get_mantenedora(self, cnpj_raiz: str) -> dict[str, Any] | None:
+        self._record("get_mantenedora", {"cnpj_raiz": cnpj_raiz})
+        for row in self.mantenedoras:
+            if row["cnpj_raiz_mantenedora"] == cnpj_raiz:
+                return row
+        return None
+
+    def get_mantenedora_share(self, **kwargs: Any) -> list[dict[str, Any]]:
+        """Espelha `queries.mantenedora_share`: tipo fixo, ordenação e LIMIT L+1."""
+        self._record("get_mantenedora_share", kwargs)
+        rows = [
+            r
+            for r in self.share
+            if r["id_entidade"] == kwargs["cnpj_raiz"]
+            and r["entidade_tipo"] == "mantenedora"
+            and r["nu_ano_censo"] == kwargs["ano"]
+        ]
+        if kwargs.get("etapa") is not None:
+            rows = [r for r in rows if r["etapa"] == kwargs["etapa"]]
+        if kwargs.get("co_municipio") is not None:
+            rows = [r for r in rows if r["co_municipio"] == kwargs["co_municipio"]]
+
+        # Ordenação do SQL: nu_ano_censo DESC, etapa ASC, co_municipio ASC
+        # (NULLS LAST), id_entidade ASC. Sorts estáveis compostos.
+        rows.sort(key=lambda r: r["id_entidade"])
+        rows.sort(key=lambda r: r["etapa"])
+        rows.sort(key=lambda r: (r["co_municipio"] is None, r["co_municipio"] or ""))
+        rows.sort(key=lambda r: r["nu_ano_censo"], reverse=True)
+        return self._page(rows, kwargs["limit"], kwargs["offset"])
 
     def get_meta_publicacao(self) -> dict[str, Any] | None:
         self._record("get_meta_publicacao", {})

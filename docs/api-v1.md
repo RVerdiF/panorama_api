@@ -53,12 +53,14 @@ Card `t_51cb08b2`. Spec canônica: `api-v1-contrato.md` §10 + regras comuns do 
 ```
 
 - `page` existe **somente** em endpoints de lista (`/v1/schools`,
-  `/v1/markets/{co}/share`). `has_more` vem de `LIMIT L+1`; **não existe `total`**
+  `/v1/markets/{co}/share`, `/v1/mantenedoras/{cnpj_raiz}/share`). `has_more` vem
+  de `LIMIT L+1`; **não existe `total`**
   (`COUNT(*)` no BigQuery seria um scan extra).
 - `meta.etapa` é `null` quando a resposta cobre as 9 etapas (`/v1/markets` sem
-  `etapa`) e `bas` nos endpoints sem dimensão de etapa (o total oficial nunca é
+  `etapa` e `/v1/mantenedoras/{cnpj_raiz}/share` filtrado só por município) e
+  `bas` nos endpoints sem dimensão de etapa (o total oficial nunca é
   obtido somando subetapas).
-- `meta.universo`: `escolas_mg` (dim_escola/mart_escola),
+- `meta.universo`: `escolas_mg` (dim_escola/mart_escola/dim_mantenedora),
   `privadas_ativas_mg` (indicadores/competidores),
   `escolas_ativas_mg` (mercado/share), `publicacao` (só `/v1/meta`, que descreve
   a publicação e não um recorte de escolas).
@@ -85,8 +87,8 @@ Card `t_51cb08b2`. Spec canônica: `api-v1-contrato.md` §10 + regras comuns do 
 
 | HTTP | `code` | quando |
 |---|---|---|
-| 400 | `PARAMETRO_INVALIDO` | busca sem critério; parâmetro desconhecido |
-| 404 | `NAO_ENCONTRADO` | escola/município inexistente no recorte MG; escola fora do universo de indicadores |
+| 400 | `PARAMETRO_INVALIDO` | busca sem critério; parâmetro desconhecido; share de mantenedora sem `ano` ou sem `etapa`/`co_municipio` |
+| 404 | `NAO_ENCONTRADO` | escola/município/mantenedora inexistente no recorte MG; escola fora do universo de indicadores |
 | 404 | `ANO_FORA_DO_CONTRATO` | ano/etapa sem linha no mart |
 | 422 | `PARAMETRO_INVALIDO` | formato/domínio inválido, `limit`/`offset` fora do teto |
 | 503 | `FONTE_INDISPONIVEL` | BigQuery indisponível, timeout ou teto de bytes |
@@ -220,6 +222,44 @@ grupo identificado. Escolas ausentes da tabela **não** são 0%.
 Mercado existente sem linhas de share → `200` com `data.items: []`; mercado
 inexistente → 404.
 
+### `GET /v1/mantenedoras/{cnpj_raiz}`
+Porta de entrada da mantenedora/rede (grupo econômico) — `A1` do plano.
+`cnpj_raiz` = 8 dígitos como **string** (zero à esquerda preservado; nunca vira
+número); fora do formato → 422 `PARAMETRO_INVALIDO`. Raiz não publicada em
+`dim_mantenedora` → 404 `NAO_ENCONTRADO`.
+A resposta traz **exatamente** as 5 colunas da dimensão
+(`cnpj_raiz_mantenedora`, `no_grupo`, `no_municipio_principal`,
+`cnpj_completo_amostra`, `nu_ano_ultimo_registro`) e **nada é agregado**: nº de
+escolas, matrícula e qualquer KPI da rede não são calculados na API (decisão
+D1). A disponibilidade de métrica é respondida por `/share`.
+`meta`: `universo = escolas_mg` (a dimensão inclui redes sem escola ativa),
+`fonte.tabela = dim_mantenedora`, `ano_referencia = nu_ano_ultimo_registro`.
+`meta.definicoes.no_grupo` declara que `no_grupo` é rótulo estável do censo
+(`'Rede CNPJ <raiz>'`) e **não** razão social: o nome da empresa não está no
+contrato `mvp-3`.
+
+### `GET /v1/mantenedoras/{cnpj_raiz}/share`
+Share da rede por CNPJ raiz (`A2`). `ano` **obrigatório** e ao menos um de
+`etapa` ou `co_municipio`: sem `ano` ou sem o segundo filtro → 400
+`PARAMETRO_INVALIDO` (sem segundo filtro o scan cresce sobre a mart inteira).
+`etapa` fora do domínio → 422; `limit` default 50 (máx 200), `offset` máx 1000.
+`entidade_tipo` **não é parâmetro**: o SQL fixa literalmente
+`s.entidade_tipo = 'mantenedora'` e mandá-lo na query string responde 400 (fora
+da allowlist do endpoint).
+Item: `id_entidade`, `no_entidade` (= `dim_mantenedora.no_grupo` no JOIN),
+`co_municipio`, `nu_ano_censo`, `etapa`, `n_unidades`, `mat_entidade`,
+`share_privado_pct`, `share_total_pct`, `is_abaixo_porte` — valores **como
+publicados** em `mart_market_share`, nunca recalculados.
+Ordenação determinística `nu_ano_censo DESC, etapa ASC, co_municipio ASC`
+(`NULLS LAST` escrito como `(col IS NULL), col`), `id_entidade ASC`; `has_more`
+de `LIMIT L+1`; **sem** `page.total`.
+`meta`: `universo = escolas_ativas_mg`, `fonte.tabela = mart_market_share`,
+`definicoes.entidade_tipo = "linhas agregadas por CNPJ raiz
+(mart_market_share.entidade_tipo='mantenedora')"`, `avisos` com
+`IS_ABAIXO_PORTE` quando houver linha marcada.
+Raiz inexistente → 404; raiz existente sem linha no recorte → **200** com
+`data.items: []` e `page.returned = 0` (ausência ≠ zero).
+
 ## Decisões de implementação (registradas)
 
 1. **Busca por nome com `STRPOS`, não `LIKE`.** O BigQuery Standard SQL não
@@ -255,13 +295,30 @@ inexistente → 404.
    dois payloads não divergem quando a mart mudar. O endpoint é comparação
    municipal: `meta.definicoes.competidores` carrega a definição obrigatória e
    não há campo, filtro ou parâmetro de proximidade/raio.
+10. **Mantenedora é entidade, não agregado.** `/v1/mantenedoras/{cnpj_raiz}`
+    devolve a linha de `dim_mantenedora` e **nenhum** KPI da rede: contagem de
+    escolas, matrícula somada e share médio não existem nessa rota. Fazer
+    `COUNT`/`SUM`/`GROUP BY` ali seria transformar a dimensão em painel e sair do
+    escopo do `mvp-3`; o caminho para métrica é `/share`, que entrega as linhas
+    já agregadas da mart (`t_b50f6af9`, D1).
+11. **`entidade_tipo` é literal no share da rede.** Em
+    `/v1/mantenedoras/{cnpj_raiz}/share` o predicado
+    `s.entidade_tipo = 'mantenedora'` é constante de código e a allowlist de
+    query string não tem `entidade_tipo` (mandá-lo responde 400). No endpoint
+    municipal (`/v1/markets/{co}/share`) ele continua sendo parâmetro — são
+    rotas diferentes, com contratos diferentes.
+12. **`no_grupo` não é razão social.** É rótulo estável do censo
+    (`'Rede CNPJ <raiz>'`), publicado assim pelo `dim_mantenedora`. A API expõe
+    essa definição em `meta.definicoes.no_grupo` para o campo não ser vendido
+    como nome da empresa; enriquecimento com razão social da Receita Federal está
+    fora do `mvp-3`.
 
-10. **`/v1/meta` não é cacheado pelo middleware.** O corpo depende do run
+13. **`/v1/meta` não é cacheado pelo middleware.** O corpo depende do run
     publicado (`meta_publicacao`), que muda sem `DATA_VERSION`/`APP_BUILD`; por
     isso o handler responde `Cache-Control: no-store` e o `HttpCacheMiddleware`
     não guarda a resposta no LRU nem emite `ETag`. O snapshot continua em cache
     in-process pelo TTL de `API_META_REFRESH_SECONDS`.
-11. **Anos do seletor vêm do snapshot publicado.** `web/routes.py`,
+14. **Anos do seletor vêm do snapshot publicado.** `web/routes.py`,
     `web/dados.py`, `services/recorte.py` e `services/indice.py` usam a lista
     resolvida por `dados.anos()` (snapshot > `APP_ANOS_DISPONIVEIS`); o env virou
     fallback explícito, sinalizado por `ANOS_DE_FALLBACK_ENV`. Nenhum endpoint
@@ -275,18 +332,32 @@ inexistente → 404.
 | busca `q` / por `co_municipio` / por `co_entidade` (`dim_escola`) | 152,4 MB |
 | `history` | 123,0 MB |
 | `concentracao` | 41,3 MB |
+| `mantenedora_share` (`ano` + `etapa`) | **25,2 MB** (25 185 335 bytes) |
 | `indicators` | 21,8 MB |
 | `market` | 21,2 MB |
 | `competidores` | 14,6 MB |
 | `meta_publicacao` (snapshot de `/v1/meta`) | 13.049.783 bytes (13,0 MB) |
+| `mantenedora` (lookup em `dim_mantenedora`) | **8,8 MB** (8 827 382 bytes) |
 | `municipio` | 1,2 MB |
 
-Medição do `meta_publicacao` em **2026-12-01** (`dry_run_templates.py` contra
-`panorama-escola-staging`, sem faturamento): `13.049.783` bytes, abaixo do teto
-de 256 MB. É a leitura mais frequente da API em número de requisições, mas
-**não** por requisição: um snapshot por instância a cada
-`API_META_REFRESH_SECONDS` (default 300 s), com refresh *single-flight* — N
-requisições concorrentes com o TTL vencido geram **uma** consulta.
+Os dois valores em **negrito** foram medidos em 2026-12-01 (card `t_b50f6af9`)
+na seção `consultas do /v1` de `scripts/dry_run_templates.py`, que faz dry-run
+das consultas reais de `repositories/queries.py`:
+
+```bash
+GCP_PROJECT=panorama-escola-staging BQ_SERVING_DATASET=panorama_serving \
+BQ_LOCATION=us-central1 .venv/bin/python scripts/dry_run_templates.py
+```
+
+O `share` da rede foi medido **sem** `co_municipio` (só `ano` + `etapa`), que é
+o caso mais largo da rota: 25,2 MB, bem abaixo do gatilho de revisão de 192 MB.
+
+O `meta_publicacao` foi medido em 2026-12-01 (card `t_a47b53c7`) pelo mesmo
+`dry_run_templates.py`: `13.049.783` bytes, abaixo do teto de 256 MB. É a
+leitura mais frequente da API em número de requisições, mas **não** por
+requisição: um snapshot por instância a cada `API_META_REFRESH_SECONDS`
+(default 300 s), com refresh *single-flight* — N requisições concorrentes com o
+TTL vencido geram **uma** consulta.
 
 O teto canônico é **256 MB** (`API_BQ_MAX_BYTES_BILLED` = `268435456`), decisão
 D2 do `t_ec4d1b26`: todas as consultas acima passam, com folga menor na de share
