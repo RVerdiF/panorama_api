@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from google.cloud import bigquery  # noqa: E402
 
+from panorama_api.repositories import queries  # noqa: E402
 from panorama_api.repositories.bigquery import (  # noqa: E402
     BigQuerySettings,
     GoogleBigQueryClient,
@@ -30,6 +31,7 @@ from panorama_api.repositories.bigquery import (  # noqa: E402
     QueryExecutor,
 )
 from panorama_api.repositories.bigquery.templates import TEMPLATES  # noqa: E402
+from panorama_api.repositories.queries import Params, TableRef  # noqa: E402
 
 #: Filtros representativos por template (mesmos recortes da medição de 2026-11-17).
 SAMPLES: dict[str, dict[str, object]] = {
@@ -46,6 +48,48 @@ SAMPLES: dict[str, dict[str, object]] = {
     },
 }
 
+#: CNPJ raiz usado nas amostras de mantenedora (8 dígitos, zero à esquerda).
+SAMPLE_CNPJ_RAIZ = "00012345"
+
+
+def production_queries(project: str, dataset: str) -> dict[str, tuple[str, Params]]:
+    """Consultas de `repositories/queries.py` — o caminho real do `/v1`.
+
+    O registry `TEMPLATES` acima é a camada de consulta parametrizada; as
+    consultas abaixo são as que a API executa hoje. Os endpoints de mantenedora
+    são medidos por aqui porque reusam `SHARE_SELECT`/`LEFT JOIN` da camada real
+    — medir um segundo SQL equivalente mediria outra coisa (D9).
+    """
+
+    def fq(table: str) -> str:
+        return f"`{project}.{dataset}.{table}`"
+
+    tabela: TableRef = fq
+    return {
+        "mantenedora": queries.dim_mantenedora(tabela, cnpj_raiz=SAMPLE_CNPJ_RAIZ),
+        "mantenedora_share": queries.mantenedora_share(
+            tabela,
+            cnpj_raiz=SAMPLE_CNPJ_RAIZ,
+            ano=2024,
+            etapa="bas",
+            co_municipio=None,
+            limit=50,
+            offset=0,
+        ),
+    }
+
+
+def measure_sql(bq, sql: str, params: Params) -> int:  # noqa: ANN001
+    """Dry-run de um SQL já montado (`@param` do template): custo zero."""
+    config = bigquery.QueryJobConfig(
+        dry_run=True,
+        use_query_cache=False,
+        query_parameters=[
+            bigquery.ScalarQueryParameter(name, type_, value) for name, type_, value in params
+        ],
+    )
+    return int(bq.query(sql, job_config=config).total_bytes_processed or 0)
+
 
 class DryRunClient:
     """Executa dry-run e guarda ``total_bytes_processed`` por endpoint."""
@@ -55,6 +99,10 @@ class DryRunClient:
         self._bq = bigquery.Client(project=settings.project, location=settings.location)
         self._configs = GoogleBigQueryClient(settings, client=self._bq)
         self.bytes_processed: dict[str, int] = {}
+
+    @property
+    def bq(self):  # noqa: ANN201
+        return self._bq
 
     def run_query(self, *, sql, endpoint, parameters, timeout_s):  # noqa: ANN001
         config = self._configs.build_job_config(endpoint=endpoint, parameters=parameters)
@@ -85,6 +133,23 @@ def main() -> int:
             print(f"{name:<22}{'-':>14}{'-':>8}  ERRO: {type(exc).__name__}: {exc}")
             continue
         measured = client.bytes_processed.get(name, 0)
+        status = "ok" if measured <= settings.max_bytes_billed else "ACIMA DO TETO"
+        if status != "ok":
+            failures.append(f"{name}: {measured} bytes > teto {settings.max_bytes_billed}")
+        print(f"{name:<22}{measured:>14}{measured / 1e6:>8.1f}  {status}")
+
+    print()
+    print("consultas do /v1 (repositories/queries.py)")
+    print(f"{'consulta':<22}{'bytes':>14}{'MB':>8}  status")
+    for name, (sql, params) in sorted(
+        production_queries(settings.project, settings.dataset).items()
+    ):
+        try:
+            measured = measure_sql(client.bq, sql, params)
+        except Exception as exc:  # noqa: BLE001 - relatório precisa seguir
+            failures.append(f"{name}: {type(exc).__name__}: {exc}")
+            print(f"{name:<22}{'-':>14}{'-':>8}  ERRO: {type(exc).__name__}: {exc}")
+            continue
         status = "ok" if measured <= settings.max_bytes_billed else "ACIMA DO TETO"
         if status != "ok":
             failures.append(f"{name}: {measured} bytes > teto {settings.max_bytes_billed}")
