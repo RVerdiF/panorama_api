@@ -52,8 +52,9 @@ SAMPLES: dict[str, dict[str, object]] = {
 
 #: Orçamento que precisa fechar (card `t_b721d810`, decisão D5): as duas
 #: consultas de `/v1/schools/{co_entidade}/location`, somadas, não podem passar
-#: de 16 MiB. A existência projeta só `co_entidade`; reusar `get_school()`
-#: (25 colunas, ~152,4 MB) estouraria este número.
+#: de 16 MiB. A existência projeta só `co_entidade` em `mart_escola` (filtro
+#: `is_mg`); em `dim_escola` o filtro sozinho custa ~25 MB e estoura o teto.
+#: Reusar `get_school()` (todas as colunas) estouraria ainda mais.
 ORCAMENTO_LOCATION = ("school_exists", "school_location")
 ORCAMENTO_LOCATION_MAX_BYTES = 16777216
 

@@ -277,13 +277,18 @@ def test_meta_publicacao_seleciona_as_cinco_colunas_sem_filtro():
 
 
 def test_existencia_de_escola_projeta_apenas_co_entidade():
-    """D5: a consulta de existência projeta 1 coluna, nunca as 25 de `dim_escola`."""
+    """D5: a consulta de existência projeta 1 coluna, nunca a tabela inteira.
+
+    A fonte é `mart_escola` (decisão autorizada no card `t_b721d810` após a
+    medição: `dim_escola` custa 25,0 MB no filtro e estoura o orçamento de
+    16 MiB do endpoint), mantendo a projeção mínima.
+    """
     sql, params = queries.school_exists_min(_fq, co_entidade="31000001")
 
     assert sql.split("FROM", 1)[0].strip() == "SELECT co_entidade"
     assert "," not in sql.split("FROM", 1)[0]
-    assert "FROM `panorama-escola-staging.panorama_serving.dim_escola`" in sql
-    assert "WHERE co_entidade = @co_entidade AND sg_uf = 'MG'" in sql
+    assert "FROM `panorama-escola-staging.panorama_serving.mart_escola`" in sql
+    assert "WHERE co_entidade = @co_entidade AND is_mg = TRUE" in sql
     assert "LIMIT 1" in sql
     assert params == [("co_entidade", "STRING", "31000001")]
 

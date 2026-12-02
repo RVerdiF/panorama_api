@@ -476,7 +476,11 @@ class FakeRepository:
         return sorted(rows, key=lambda r: r["nu_ano_censo"])
 
     def school_exists(self, co_entidade: str) -> bool:
-        """Espelha `queries.school_exists_min`: só escola de MG conta."""
+        """Espelha `queries.school_exists_min`: só escola de MG conta.
+
+        A consulta real checa `mart_escola` com `is_mg = TRUE`; o fake replica a
+        semântica (escola de MG), não a tabela.
+        """
         self._record("school_exists", {"co_entidade": co_entidade})
         return any(
             row["co_entidade"] == co_entidade and row.get("sg_uf") == "MG"

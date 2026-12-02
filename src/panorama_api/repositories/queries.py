@@ -216,8 +216,8 @@ def school_competidores(fq: TableRef, *, co_entidade: str) -> tuple[str, Params]
 
 
 #: Projeção da consulta de existência (`A3`, decisão D5): **só** `co_entidade`.
-#: Projetar `dim_escola` inteira (25 colunas) custa 152,4 MB por chamada e
-#: inflaria o endpoint `/location` — a resposta só precisa saber se a linha existe.
+#: Projetar a tabela inteira custa dezenas de MB por chamada e inflaria o
+#: endpoint `/location` — a resposta só precisa saber se a linha existe.
 SCHOOL_EXISTS_SELECT: Final = "co_entidade"
 
 
@@ -225,12 +225,19 @@ def school_exists_min(fq: TableRef, *, co_entidade: str) -> tuple[str, Params]:
     """A escola existe em MG? Consulta de projeção mínima (uma coluna, `LIMIT 1`).
 
     Separa 404 de "escola sem coordenada" sem `JOIN`: a existência é checada em
-    `dim_escola` (recorte MG) e a geolocalização vem de outra consulta.
+    `mart_escola` (recorte `is_mg`) e a geolocalização vem de outra consulta.
+
+    `mart_escola` — não `dim_escola` — porque o custo aqui é dominado pelo scan
+    das colunas do filtro, não pela projeção: em `dim_escola` o filtro por
+    `sg_uf` custa ~25,0 MB e não cabe no orçamento de 16 MiB do `/location`
+    somado à dimensão geo (~1,9 MB). Alternativa autorizada pelo dono no card
+    `t_b721d810` após a medição; a cobertura é idêntica (25 952 escolas MG nas
+    duas tabelas, 0 ausentes em `mart_escola`).
     """
     sql = (
         f"SELECT {SCHOOL_EXISTS_SELECT}\n"
-        f"FROM {fq('dim_escola')}\n"
-        "WHERE co_entidade = @co_entidade AND sg_uf = 'MG'\n"
+        f"FROM {fq('mart_escola')}\n"
+        "WHERE co_entidade = @co_entidade AND is_mg = TRUE\n"
         "LIMIT 1"
     )
     return sql, [("co_entidade", "STRING", co_entidade)]

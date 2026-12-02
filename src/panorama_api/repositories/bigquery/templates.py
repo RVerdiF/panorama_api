@@ -431,9 +431,12 @@ def _build_templates() -> dict[str, QueryTemplate]:
         ),
         QueryTemplate(
             name="school_exists",
-            relation="{dataset}.dim_escola",
+            # `mart_escola`, não `dim_escola`: medido no card `t_b721d810`, o
+            # filtro em `dim_escola` custa 25,0 MB e estoura o orçamento de
+            # 16 MiB do `/location`; em `mart_escola` fica em 13,9 MB.
+            relation="{dataset}.mart_escola",
             columns=("co_entidade",),
-            fixed_where=("sg_uf = 'MG'",),
+            fixed_where=("is_mg = TRUE",),
             clauses=(
                 FilterClause("co_entidade", "co_entidade = @co_entidade", CO_ENTIDADE, required=True),
             ),
