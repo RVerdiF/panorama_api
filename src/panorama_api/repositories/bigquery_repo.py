@@ -178,6 +178,20 @@ class BigQueryServingRepository:
         sql, params = queries.school_competidores(self._fq, co_entidade=co_entidade)
         return self._run(sql, params, endpoint="school_competidores")
 
+    def school_exists(self, co_entidade: str) -> bool:
+        """Existência em MG com projeção mínima — não reusa `get_school`.
+
+        `get_school()` projeta as 25 colunas de `dim_escola` (~152,4 MB); aqui só
+        `co_entidade` é lida, o que mantém `/location` barato (D5).
+        """
+        sql, params = queries.school_exists_min(self._fq, co_entidade=co_entidade)
+        return bool(self._run(sql, params, endpoint="school_exists"))
+
+    def get_school_location(self, co_entidade: str) -> dict[str, Any] | None:
+        sql, params = queries.school_location(self._fq, co_entidade=co_entidade)
+        rows = self._run(sql, params, endpoint="school_location")
+        return rows[0] if rows else None
+
     def get_municipio(self, co_municipio: str) -> dict[str, Any] | None:
         sql, params = queries.municipio(self._fq, co_municipio=co_municipio)
         rows = self._run(sql, params, endpoint="municipio")

@@ -16,7 +16,11 @@ from panorama_api.core.errors import bad_request, invalid
 from panorama_api.repositories.serving import ServingRepository
 from panorama_api.schemas.competitors import CompetitorsResponse
 from panorama_api.schemas.indicators import IndicatorsResponse
-from panorama_api.schemas.schools import HistoryResponse, SchoolsResponse
+from panorama_api.schemas.schools import (
+    HistoryResponse,
+    LocationResponse,
+    SchoolsResponse,
+)
 from panorama_api.services import schools as service
 from panorama_api.services.schools import DESCRICAO_COMPETIDORES
 
@@ -34,6 +38,7 @@ SCHOOLS_PARAMS = frozenset(
     }
 )
 HISTORY_PARAMS = frozenset({"ano_inicio", "ano_fim"})
+LOCATION_PARAMS = frozenset()
 INDICATORS_PARAMS = frozenset({"ano"})
 COMPETITORS_PARAMS = frozenset()
 
@@ -114,6 +119,31 @@ def school_history(
     return service.school_history(
         repository, settings, co_entidade=entidade, ano_inicio=inicio, ano_fim=fim
     )
+
+
+@router.get(
+    "/schools/{co_entidade}/location",
+    response_model=LocationResponse,
+    responses=PROBLEM_RESPONSES,
+    summary="Geolocalização corrente da escola (dim_escola_geolocalizacao)",
+    description=(
+        "Geolocalização corrente da escola (dimensão `dim_escola_geolocalizacao`). "
+        "Sem parâmetros de query (qualquer query string → 400) e sem paginação. "
+        "`geom` é GeoJSON Point com `coordinates` em `[longitude, latitude]`. "
+        "Escola fora do recorte MG → 404 `NAO_ENCONTRADO`; escola em MG sem "
+        "coordenada → 200 com `latitude`, `longitude` e `geom` nulos e "
+        "`is_geolocalizada=false` — ausência nunca vira `0`. `needs_review` é o "
+        "inteiro cru do serving (0/1)."
+    ),
+    dependencies=[Depends(unknown_params_guard(LOCATION_PARAMS))],
+)
+def school_location(
+    co_entidade: str,
+    repository: ServingRepository = Depends(get_repository),
+    settings: Settings = Depends(get_app_settings),
+) -> LocationResponse:
+    entidade = validation.co_entidade(co_entidade)
+    return service.school_location(repository, settings, co_entidade=entidade)
 
 
 @router.get(

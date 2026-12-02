@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from panorama_api.schemas.common import Envelope, PagedEnvelope
@@ -123,4 +125,46 @@ class SchoolsResponse(PagedEnvelope[list[School]]):
 
 
 class HistoryResponse(Envelope[History]):
+    pass
+
+
+class GeoPoint(BaseModel):
+    """`geom` como GeoJSON Point — `coordinates` em `[longitude, latitude]`."""
+
+    type: Literal["Point"] = "Point"
+    coordinates: list[float] = Field(
+        min_length=2,
+        max_length=2,
+        description="[longitude, latitude] (ordem GeoJSON, não [lat, lon])",
+    )
+
+
+class SchoolLocation(BaseModel):
+    """Geolocalização corrente da escola (`dim_escola_geolocalizacao`, 1 linha).
+
+    Escola em MG sem linha/coordenada na dimensão é `200`: `latitude`,
+    `longitude` e `geom` vêm `null` e `is_geolocalizada=false` — nunca `0`
+    (R2: latitude 0 é o Golfo da Guiné) e nunca 404. `needs_review` é o inteiro
+    cru do serving (0/1), sem tradução.
+    """
+
+    co_entidade: str
+    endereco_origem: str | None
+    ano_endereco_origem: int | None = Field(
+        description="Ano do endereço que originou a coordenada (não é ano censitário)."
+    )
+    latitude: float | None
+    longitude: float | None
+    geom: GeoPoint | None
+    geocoder: str | None
+    geocode_precision: str | None
+    confidence_score: float | None
+    geocoded_at: str | None
+    needs_review: int | None
+    is_geolocalizada: bool = Field(
+        description="Derivado: `true` somente quando latitude e longitude existem."
+    )
+
+
+class LocationResponse(Envelope[SchoolLocation]):
     pass

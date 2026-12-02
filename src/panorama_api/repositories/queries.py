@@ -28,6 +28,12 @@ MART_COMPETIDORES_SELECT: Final = _columns("mart_competidores")
 MART_MERCADO_SELECT: Final = _columns("mart_mercado")
 MART_CONCENTRACAO_SELECT: Final = _columns("mart_concentracao")
 DIM_MANTENEDORA_SELECT: Final = _columns("dim_mantenedora")
+#: Geolocalização: 13 colunas na dimensão, 11 expostas (D2 do `A3`).
+#: `address_hash` é auditoria interna e `is_current` é constante (`1`) na
+#: dimensão corrente — nenhum dos dois vira campo de resposta.
+DIM_ESCOLA_GEO_SELECT: Final = _columns(
+    "dim_escola_geolocalizacao", exclude=frozenset({"address_hash", "is_current"})
+)
 SHARE_SELECT: Final = (
     ", ".join(f"s.{col}" for col in EXPECTED_COLUMNS["mart_market_share"]) + ", m.no_grupo"
 )
@@ -205,6 +211,42 @@ def school_competidores(fq: TableRef, *, co_entidade: str) -> tuple[str, Params]
         f"FROM {fq('mart_competidores')}\n"
         "WHERE co_entidade = @co_entidade\n"
         "ORDER BY nu_ano_censo ASC"
+    )
+    return sql, [("co_entidade", "STRING", co_entidade)]
+
+
+#: Projeção da consulta de existência (`A3`, decisão D5): **só** `co_entidade`.
+#: Projetar `dim_escola` inteira (25 colunas) custa 152,4 MB por chamada e
+#: inflaria o endpoint `/location` — a resposta só precisa saber se a linha existe.
+SCHOOL_EXISTS_SELECT: Final = "co_entidade"
+
+
+def school_exists_min(fq: TableRef, *, co_entidade: str) -> tuple[str, Params]:
+    """A escola existe em MG? Consulta de projeção mínima (uma coluna, `LIMIT 1`).
+
+    Separa 404 de "escola sem coordenada" sem `JOIN`: a existência é checada em
+    `dim_escola` (recorte MG) e a geolocalização vem de outra consulta.
+    """
+    sql = (
+        f"SELECT {SCHOOL_EXISTS_SELECT}\n"
+        f"FROM {fq('dim_escola')}\n"
+        "WHERE co_entidade = @co_entidade AND sg_uf = 'MG'\n"
+        "LIMIT 1"
+    )
+    return sql, [("co_entidade", "STRING", co_entidade)]
+
+
+def school_location(fq: TableRef, *, co_entidade: str) -> tuple[str, Params]:
+    """Linha de `dim_escola_geolocalizacao` da escola (11 colunas expostas).
+
+    Dimensão corrente: uma linha por `co_entidade`. Nenhum `COALESCE` — escola
+    sem coordenada devolve `latitude`/`longitude`/`geom` nulos (R2).
+    """
+    sql = (
+        f"SELECT {DIM_ESCOLA_GEO_SELECT}\n"
+        f"FROM {fq('dim_escola_geolocalizacao')}\n"
+        "WHERE co_entidade = @co_entidade\n"
+        "LIMIT 1"
     )
     return sql, [("co_entidade", "STRING", co_entidade)]
 

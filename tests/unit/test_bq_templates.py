@@ -25,6 +25,8 @@ from panorama_api.repositories.bigquery.templates import (
 SAMPLE_FILTERS: dict[str, dict[str, object]] = {
     "schools": {"co_municipio": "3106200"},
     "school": {"co_entidade": "31000000"},
+    "school_exists": {"co_entidade": "31000000"},
+    "school_location": {"co_entidade": "31000000"},
     "school_history": {"co_entidade": "31000000"},
     "school_indicators": {"co_entidade": "31000000"},
     "market": {"co_municipio": "3106200", "nu_ano_censo": 2024},

@@ -16,6 +16,8 @@ template               obrigatórios
 =====================  ==========================================
 ``schools``            ``co_municipio`` (+ ``q`` opcional)
 ``school``             ``co_entidade``
+``school_exists``      ``co_entidade``
+``school_location``    ``co_entidade``
 ``school_history``     ``co_entidade`` (+ faixa de ano opcional)
 ``school_indicators``  ``co_entidade`` (+ ``nu_ano_censo`` opcional)
 ``market``             ``co_municipio``, ``nu_ano_censo``
@@ -373,6 +375,22 @@ _CONCENTRACAO_COLUMNS: tuple[str, ...] = (
     "soma_share_pct",
 )
 
+#: Colunas expostas da geolocalização (11 de 13): `address_hash` e `is_current`
+#: ficam de fora (auditoria interna / constante da dimensão corrente).
+_DIM_ESCOLA_GEO_COLUMNS: tuple[str, ...] = (
+    "co_entidade",
+    "endereco_origem",
+    "ano_endereco_origem",
+    "latitude",
+    "longitude",
+    "geom",
+    "geocoder",
+    "geocode_precision",
+    "confidence_score",
+    "geocoded_at",
+    "needs_review",
+)
+
 
 def _build_templates() -> dict[str, QueryTemplate]:
     templates = [
@@ -406,6 +424,25 @@ def _build_templates() -> dict[str, QueryTemplate]:
             relation="{dataset}.dim_escola",
             columns=_DIM_ESCOLA_COLUMNS,
             fixed_where=("sg_uf = 'MG'",),
+            clauses=(
+                FilterClause("co_entidade", "co_entidade = @co_entidade", CO_ENTIDADE, required=True),
+            ),
+            row_cap=1,
+        ),
+        QueryTemplate(
+            name="school_exists",
+            relation="{dataset}.dim_escola",
+            columns=("co_entidade",),
+            fixed_where=("sg_uf = 'MG'",),
+            clauses=(
+                FilterClause("co_entidade", "co_entidade = @co_entidade", CO_ENTIDADE, required=True),
+            ),
+            row_cap=1,
+        ),
+        QueryTemplate(
+            name="school_location",
+            relation="{dataset}.dim_escola_geolocalizacao",
+            columns=_DIM_ESCOLA_GEO_COLUMNS,
             clauses=(
                 FilterClause("co_entidade", "co_entidade = @co_entidade", CO_ENTIDADE, required=True),
             ),

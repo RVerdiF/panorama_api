@@ -212,6 +212,8 @@ def test_consultas_de_mantenedora_nao_agregam(builder):
         ),
         lambda: queries.school_indicators(_fq, co_entidade="31000001", ano=None),
         lambda: queries.school_competidores(_fq, co_entidade="31000001"),
+        lambda: queries.school_exists_min(_fq, co_entidade="31000001"),
+        lambda: queries.school_location(_fq, co_entidade="31000001"),
         lambda: queries.municipio(_fq, co_municipio="3106200"),
         lambda: queries.market(_fq, co_municipio="3106200", ano=2025, etapa=None),
         lambda: queries.concentracao(_fq, co_municipio="3106200", ano=2025, etapa=None),
@@ -241,6 +243,7 @@ def test_colunas_selecionadas_existem_no_schema_esperado():
         "mart_competidores": queries.MART_COMPETIDORES_SELECT,
         "mart_mercado": queries.MART_MERCADO_SELECT,
         "mart_concentracao": queries.MART_CONCENTRACAO_SELECT,
+        "dim_escola_geolocalizacao": queries.DIM_ESCOLA_GEO_SELECT,
     }
     for table, select in selecionadas.items():
         for coluna in select.split(", "):
@@ -271,3 +274,30 @@ def test_meta_publicacao_seleciona_as_cinco_colunas_sem_filtro():
         "ano_mais_recente\n"
         "FROM `panorama-escola-staging.panorama_serving.meta_publicacao`"
     )
+
+
+def test_existencia_de_escola_projeta_apenas_co_entidade():
+    """D5: a consulta de existência projeta 1 coluna, nunca as 25 de `dim_escola`."""
+    sql, params = queries.school_exists_min(_fq, co_entidade="31000001")
+
+    assert sql.split("FROM", 1)[0].strip() == "SELECT co_entidade"
+    assert "," not in sql.split("FROM", 1)[0]
+    assert "FROM `panorama-escola-staging.panorama_serving.dim_escola`" in sql
+    assert "WHERE co_entidade = @co_entidade AND sg_uf = 'MG'" in sql
+    assert "LIMIT 1" in sql
+    assert params == [("co_entidade", "STRING", "31000001")]
+
+
+def test_geolocalizacao_seleciona_11_colunas_e_nenhum_coalesce():
+    """D2/D3: 11 campos expostos; `address_hash`/`is_current` ficam de fora."""
+    sql, params = queries.school_location(_fq, co_entidade="31000001")
+    colunas = sql.split("FROM", 1)[0].removeprefix("SELECT ").split(", ")
+
+    assert len(colunas) == 11
+    assert "geom" in colunas
+    assert "latitude" in colunas and "longitude" in colunas
+    assert "address_hash" not in sql
+    assert "is_current" not in sql
+    assert "COALESCE" not in sql.upper()
+    assert "JOIN" not in sql.upper()
+    assert params == [("co_entidade", "STRING", "31000001")]

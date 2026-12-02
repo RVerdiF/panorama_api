@@ -14,6 +14,9 @@ STRING: Final = "STRING"
 INTEGER: Final = "INTEGER"
 FLOAT: Final = "FLOAT"
 BOOLEAN: Final = "BOOLEAN"
+#: `geom` é `GEOGRAPHY` no serving (POINT, SRID 4326). O tipo é exigido como os
+#: demais — a API converte para GeoJSON em Python, nunca devolve o objeto do client.
+GEOGRAPHY: Final = "GEOGRAPHY"
 TIMESTAMP: Final = "TIMESTAMP"
 #: `INFORMATION_SCHEMA.COLUMNS` reporta o array já expandido nesse vocabulário
 #: (`ARRAY<INT64>`); `normalize_type` só traduz escalares, então o tipo esperado
@@ -245,6 +248,27 @@ _DIM_MANTENEDORA: Final[dict[str, str]] = {
     "no_grupo": STRING,
 }
 
+#: Dimensão corrente da geolocalização da escola (`A3` do plano). 13 colunas, com
+#: os tipos reportados por `INFORMATION_SCHEMA.COLUMNS` do serving — `geom` é
+#: `GEOGRAPHY` e `geocoded_at` é `STRING` (não TIMESTAMP). `address_hash` e
+#: `is_current` existem aqui para a validação fechar as 13, mas não são expostos
+#: pela API (auditoria interna / constante da dimensão corrente).
+_DIM_ESCOLA_GEOLOCALIZACAO: Final[dict[str, str]] = {
+    "co_entidade": STRING,
+    "endereco_origem": STRING,
+    "ano_endereco_origem": INTEGER,
+    "latitude": FLOAT,
+    "longitude": FLOAT,
+    "geom": GEOGRAPHY,
+    "geocoder": STRING,
+    "geocode_precision": STRING,
+    "confidence_score": FLOAT,
+    "geocoded_at": STRING,
+    "address_hash": STRING,
+    "is_current": INTEGER,
+    "needs_review": INTEGER,
+}
+
 #: View de publicação (adicionada no `mvp-2`, derivada de `__publish_pointer`):
 #: 1 linha com o run ativo. É a **única** fonte de versão/anos em runtime — a API
 #: nunca lê o ponteiro cru (decisão D2 do card `t_a47b53c7`).
@@ -259,6 +283,7 @@ _META_PUBLICACAO: Final[dict[str, str]] = {
 #: tabela -> {coluna: tipo}. Só tabelas usadas pela v1.
 EXPECTED_COLUMNS: Final[dict[str, dict[str, str]]] = {
     "dim_escola": _DIM_ESCOLA,
+    "dim_escola_geolocalizacao": _DIM_ESCOLA_GEOLOCALIZACAO,
     "dim_geografia": _DIM_GEOGRAFIA,
     "dim_mantenedora": _DIM_MANTENEDORA,
     "mart_escola": _MART_ESCOLA,

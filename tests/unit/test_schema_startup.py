@@ -129,3 +129,38 @@ def test_informacao_schema_usa_tipo_normalizado():
     assert normalize_type("FLOAT64") == "FLOAT"
     assert normalize_type("BOOL") == "BOOLEAN"
     assert normalize_type("STRING") == "STRING"
+
+
+def test_geolocalizacao_com_as_13_colunas_sobe(settings, repository):
+    """D6: a dimensão geo é exigida com as 13 colunas e o tipo `GEOGRAPHY`."""
+    colunas = full_schema()["dim_escola_geolocalizacao"]
+
+    assert len(colunas) == 13
+    assert colunas["geom"] == "GEOGRAPHY"
+    validate_schema(repository)  # não levanta
+
+
+def test_geom_com_tipo_errado_derruba_o_startup(settings):
+    schema = full_schema()
+    schema["dim_escola_geolocalizacao"]["geom"] = "STRING"
+    app = create_app(settings=settings, repository=FakeRepository(schema=schema))
+
+    with pytest.raises(SchemaValidationError) as excinfo:
+        with TestClient(app):
+            pass
+
+    mensagem = str(excinfo.value)
+    assert "dim_escola_geolocalizacao.geom" in mensagem
+    assert "GEOGRAPHY" in mensagem
+
+
+def test_geolocalizacao_ausente_derruba_o_startup(settings):
+    schema = full_schema()
+    del schema["dim_escola_geolocalizacao"]
+    app = create_app(settings=settings, repository=FakeRepository(schema=schema))
+
+    with pytest.raises(SchemaValidationError) as excinfo:
+        with TestClient(app):
+            pass
+
+    assert "dim_escola_geolocalizacao" in str(excinfo.value)

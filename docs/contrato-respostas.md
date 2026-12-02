@@ -102,6 +102,13 @@ Duas coisas diferentes, com fontes diferentes:
   `is_tx_aband_med_t_missing` etc. A API não inventa flag que o mart não tem.
 - Ausência legítima de linha é `200` com `data: []` (ex.: busca por nome sem
   resultado). Ausência de **dado** nunca é convertida em zero.
+- **Geolocalização** (`/v1/schools/{co_entidade}/location`, dimensão
+  `dim_escola_geolocalizacao`): escola em MG sem linha ou sem coordenada é `200`
+  com `latitude`, `longitude` e `geom` em `null` e `is_geolocalizada = false`.
+  Não existe `COALESCE(latitude, 0)`: `0` seria uma coordenada real (Golfo da
+  Guiné), não "sem coordenada". `needs_review` é exposto como o inteiro cru do
+  serving (`0`/`1`), sem tradução para booleano ou texto, e `ano_endereco_origem`
+  é o ano do endereço que originou a coordenada — não é ano censitário.
 - **Mantenedora (rede).** `no_grupo` nulo continua `null` (rede sem rótulo de
   grupo publicado) e não vira string vazia. No share da rede, raiz existente sem
   linha no recorte responde **200** com `data.items: []` e `page.returned: 0`;
