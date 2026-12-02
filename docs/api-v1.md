@@ -167,6 +167,46 @@ matrícula + flags, rendimento + flags e geolocalização. 0 linhas → 404.
 Excluídos: `geom`, `endereco_origem`, `ano_endereco_origem`, `geocoder`,
 CNPJs completos, `is_mg`.
 
+### `GET /v1/schools/{co_entidade}/location`
+Geolocalização corrente dedicada, a partir de `dim_escola_geolocalizacao` (dimensão
+corrente, 1 linha por escola; não é série por ano). Sem parâmetros de query
+(qualquer query string → 400), sem paginação e com envelope `{data, meta}`.
+
+`data` traz 11 campos: `co_entidade`, `endereco_origem`, `ano_endereco_origem`,
+`latitude`, `longitude`, `geom`, `geocoder`, `geocode_precision`,
+`confidence_score`, `geocoded_at`, `needs_review`, mais o derivado
+`is_geolocalizada` (bool = `latitude` e `longitude` presentes). `address_hash`
+(auditoria interna) e `is_current` (constante `1` na dimensão corrente) **não**
+são expostos.
+
+- `geom` é **GeoJSON Point** com `coordinates` em `[longitude, latitude]`
+  (ordem GeoJSON) ou `null`. `latitude`/`longitude` também são `null` quando não
+  há coordenada — nenhum `COALESCE(..., 0)`: `0` seria o Golfo da Guiné, não
+  "sem coordenada" (R2).
+- `meta.ano_referencia` é `ano_endereco_origem` (o ano do endereço que originou a
+  coordenada), **não** um ano censitário; é `null` quando a escola não tem
+  geolocalização. `meta.fonte.tabela = dim_escola_geolocalizacao`,
+  `meta.universo = escolas_mg`, `meta.etapa = bas`.
+- `needs_review` é o **inteiro cru** do serving (`0`/`1`), igual a
+  `/schools/{co_entidade}/history`; não há tradução silenciosa.
+- Escola ausente do recorte MG → 404 `NAO_ENCONTRADO`. Escola em MG **sem
+  linha ou sem coordenada** na dimensão → **200** com os campos geo em `null` e
+  `is_geolocalizada=false` (nunca 404, nunca zeros).
+- `geocode_precision='city'` (coordenada municipal) é `200` com a precisão
+  declarada: precisão baixa não é ausência.
+- Duas consultas, sem `JOIN`: (1) existência em `mart_escola` com **projeção
+  mínima** (`SELECT co_entidade ... WHERE co_entidade = @co_entidade AND
+  is_mg = TRUE`); (2) a linha da dimensão geo. A checagem **não** usa
+  `dim_escola`: nela o filtro sozinho custa 25,0 MB e não cabe no orçamento de
+  16 MiB do endpoint somado à dimensão geo. `mart_escola` tem cobertura
+  idêntica (25 952 escolas MG nas duas tabelas, 0 ausentes — verificado em
+  `panorama-escola-staging`). Reusar `get_school()`/`dim_escola` inteira na
+  checagem de existência custaria ainda mais.
+- **Custo medido** (dry-run em `panorama-escola-staging`, sem faturamento):
+  `school_exists` = **13 919 749 bytes** (13,9 MB), `school_location` =
+  **1 850 903 bytes** (1,9 MB), soma **15 770 652 bytes (15,8 MB)** — dentro do
+  orçamento de 16 MiB (`16 777 216`) pedido no card `t_b721d810`.
+
 ### `GET /v1/schools/{co_entidade}/indicators`
 `ano` opcional (sem ele, a série inteira). Base `mart_escola_indicadores`
 (privadas ativas MG, base BAS) + `mart_competidores` no mesmo grão.
@@ -339,6 +379,8 @@ Raiz inexistente → 404; raiz existente sem linha no recorte → **200** com
 | `meta_publicacao` (snapshot de `/v1/meta`) | 13.049.783 bytes (13,0 MB) |
 | `mantenedora` (lookup em `dim_mantenedora`) | **8,8 MB** (8 827 382 bytes) |
 | `municipio` | 1,2 MB |
+| `school_location` (`dim_escola_geolocalizacao`, 11 colunas) | **1 850 903 bytes** (1,9 MB) |
+| `school_exists` (`mart_escola`, projeção mínima) | **13 919 749 bytes** (13,9 MB) |
 
 Os dois valores em **negrito** foram medidos em 2026-12-01 (card `t_b50f6af9`)
 na seção `consultas do /v1` de `scripts/dry_run_templates.py`, que faz dry-run
@@ -358,6 +400,43 @@ leitura mais frequente da API em número de requisições, mas **não** por
 requisição: um snapshot por instância a cada `API_META_REFRESH_SECONDS`
 (default 300 s), com refresh *single-flight* — N requisições concorrentes com o
 TTL vencido geram **uma** consulta.
+
+### Custo medido do `/location` (card `t_b721d810`)
+
+`GET /v1/schools/{co_entidade}/location` faz **duas** consultas (decisão D5, sem
+`JOIN`), medidas em 2026-12-02 pelo `dry_run_templates.py` contra
+`panorama-escola-staging`:
+
+| consulta | SQL | bytes |
+|---|---|---|
+| `school_exists` | `SELECT co_entidade FROM mart_escola WHERE co_entidade = @co_entidade AND is_mg = TRUE LIMIT 1` | 13 919 749 |
+| `school_location` | `SELECT <11 colunas> FROM dim_escola_geolocalizacao WHERE co_entidade = @co_entidade LIMIT 1` | 1 850 903 |
+| **soma** | | **15 770 652** (15,8 MB) |
+
+A soma cabe no orçamento de 16 MiB (`16 777 216` bytes) fixado como critério de
+aceite do card, com folga de ~1,0 MB. O script falha (exit 1) se a soma passar
+do orçamento; o teto global por consulta continua sendo 256 MB.
+
+O custo da checagem de existência **não** é ajustável pela projeção: ele é
+dominado pelo scan das colunas do filtro. Por isso a fonte é `mart_escola` e não
+`dim_escola` — medições no mesmo dry-run:
+
+| variante da consulta de existência | bytes |
+|---|---|
+| `SELECT co_entidade FROM mart_escola ... AND is_mg = TRUE` (implementada) | **13 919 749** |
+| `SELECT co_entidade FROM dim_escola ... AND sg_uf = 'MG'` | 25 017 263 |
+| `SELECT 1 FROM dim_escola ... AND sg_uf = 'MG'` | 25 017 263 |
+| `SELECT co_entidade FROM dim_escola ...` (sem filtro MG) | 23 055 135 |
+| `SELECT co_entidade FROM dim_escola ... AND STARTS_WITH(co_municipio, '31')` | 27 469 941 |
+
+A troca de `dim_escola` por `mart_escola` foi **autorizada pelo dono no card**
+após a medição mostrar que nenhuma variante em `dim_escola` caberia no
+orçamento (piso ~23 MB). A cobertura do recorte é idêntica: **25 952** escolas
+MG em cada tabela e **0** escolas de `dim_escola` (MG) ausentes de `mart_escola`
+(`is_mg`), verificado por query em `panorama-escola-staging`.
+
+`school_location` isolada custa 0,4 MB com `co_entidade` como única coluna e
+1,85 MB com as 11 colunas — a laje geo está dentro do previsto (~2 MB).
 
 O teto canônico é **256 MB** (`API_BQ_MAX_BYTES_BILLED` = `268435456`), decisão
 D2 do `t_ec4d1b26`: todas as consultas acima passam, com folga menor na de share

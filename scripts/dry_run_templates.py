@@ -37,6 +37,8 @@ from panorama_api.repositories.queries import Params, TableRef  # noqa: E402
 SAMPLES: dict[str, dict[str, object]] = {
     "schools": {"co_municipio": "3106200"},
     "school": {"co_entidade": "31000000"},
+    "school_exists": {"co_entidade": "31000000"},
+    "school_location": {"co_entidade": "31000000"},
     "school_history": {"co_entidade": "31000000"},
     "school_indicators": {"co_entidade": "31000000"},
     "market": {"co_municipio": "3106200", "nu_ano_censo": 2024},
@@ -48,8 +50,19 @@ SAMPLES: dict[str, dict[str, object]] = {
     },
 }
 
+#: Orçamento que precisa fechar (card `t_b721d810`, decisão D5): as duas
+#: consultas de `/v1/schools/{co_entidade}/location`, somadas, não podem passar
+#: de 16 MiB. A existência projeta só `co_entidade` em `mart_escola` (filtro
+#: `is_mg`); em `dim_escola` o filtro sozinho custa ~25 MB e estoura o teto.
+#: Reusar `get_school()` (todas as colunas) estouraria ainda mais.
+ORCAMENTO_LOCATION = ("school_exists", "school_location")
+ORCAMENTO_LOCATION_MAX_BYTES = 16777216
+
 #: CNPJ raiz usado nas amostras de mantenedora (8 dígitos, zero à esquerda).
 SAMPLE_CNPJ_RAIZ = "00012345"
+
+#: Escola usada nas amostras de escola/geolocalização (8 dígitos).
+SAMPLE_CO_ENTIDADE = "31000000"
 
 
 def production_queries(project: str, dataset: str) -> dict[str, tuple[str, Params]]:
@@ -69,6 +82,14 @@ def production_queries(project: str, dataset: str) -> dict[str, tuple[str, Param
         # View de publicação (1 linha): é o SQL real que `/v1/meta`, o
         # `/health` e o seletor de ano consomem (card t_a47b53c7).
         "meta_publicacao": queries.meta_publicacao(tabela),
+        # `/v1/schools/{co_entidade}/location` (A3): existência com projeção
+        # mínima + dimensão geo. A soma das duas é o orçamento de 16 MiB.
+        "school_exists": queries.school_exists_min(
+            tabela, co_entidade=SAMPLE_CO_ENTIDADE
+        ),
+        "school_location": queries.school_location(
+            tabela, co_entidade=SAMPLE_CO_ENTIDADE
+        ),
         "mantenedora": queries.dim_mantenedora(tabela, cnpj_raiz=SAMPLE_CNPJ_RAIZ),
         "mantenedora_share": queries.mantenedora_share(
             tabela,
@@ -144,6 +165,7 @@ def main() -> int:
     print()
     print("consultas do /v1 (repositories/queries.py)")
     print(f"{'consulta':<22}{'bytes':>14}{'MB':>8}  status")
+    medidos_prod: dict[str, int] = {}
     for name, (sql, params) in sorted(
         production_queries(settings.project, settings.dataset).items()
     ):
@@ -153,10 +175,27 @@ def main() -> int:
             failures.append(f"{name}: {type(exc).__name__}: {exc}")
             print(f"{name:<22}{'-':>14}{'-':>8}  ERRO: {type(exc).__name__}: {exc}")
             continue
+        medidos_prod[name] = measured
         status = "ok" if measured <= settings.max_bytes_billed else "ACIMA DO TETO"
         if status != "ok":
             failures.append(f"{name}: {measured} bytes > teto {settings.max_bytes_billed}")
         print(f"{name:<22}{measured:>14}{measured / 1e6:>8.1f}  {status}")
+
+    #: Orçamento do `/location` (card `t_b721d810`): a soma das duas consultas.
+    if all(name in medidos_prod for name in ORCAMENTO_LOCATION):
+        total = sum(medidos_prod[name] for name in ORCAMENTO_LOCATION)
+        dentro = total <= ORCAMENTO_LOCATION_MAX_BYTES
+        print()
+        print(
+            f"soma {' + '.join(ORCAMENTO_LOCATION)} = {total} bytes "
+            f"({total / 1e6:.1f} MB) teto={ORCAMENTO_LOCATION_MAX_BYTES} bytes  "
+            f"{'ok' if dentro else 'ACIMA DO ORÇAMENTO'}"
+        )
+        if not dentro:
+            failures.append(
+                f"{' + '.join(ORCAMENTO_LOCATION)}: {total} bytes > "
+                f"orçamento {ORCAMENTO_LOCATION_MAX_BYTES}"
+            )
 
     if failures:
         print("\nFALHAS:")

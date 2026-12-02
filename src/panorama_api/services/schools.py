@@ -25,10 +25,13 @@ from panorama_api.schemas.indicators import (
     IndicatorsResponse,
 )
 from panorama_api.schemas.schools import (
+    GeoPoint,
     History,
     HistoryItem,
     HistoryResponse,
+    LocationResponse,
     School,
+    SchoolLocation,
     SchoolsResponse,
 )
 from panorama_api.services.mappers import flags_abaixo_porte, oferta
@@ -37,6 +40,7 @@ TABELA_ESCOLA = "dim_escola"
 TABELA_HISTORICO = "mart_escola"
 TABELA_INDICADORES = "mart_escola_indicadores"
 TABELA_COMPETIDORES = "mart_competidores"
+TABELA_GEOLOCALIZACAO = "dim_escola_geolocalizacao"
 
 #: Descrição obrigatória da comparação servida por `/competitors` (card t_318e6f3e):
 #: a unidade de comparação é o município e o ano censitário.
@@ -379,3 +383,59 @@ def school_indicators(
         items=[_indicator(row, competidores) for row in rows],
     )
     return IndicatorsResponse(data=data, meta=meta)
+
+
+def _location(row: Mapping[str, Any] | None, *, co_entidade: str) -> SchoolLocation:
+    """Linha da dimensão geo → `SchoolLocation`; NULL preservado, nunca zero.
+
+    `geom` é montado a partir de `latitude`/`longitude` (mesma coordenada da
+    linha) em ordem GeoJSON `[lon, lat]` — o objeto `GEOGRAPHY` do client do
+    BigQuery nunca vai para o JSON.
+    """
+    row = row or {}
+    latitude = row.get("latitude")
+    longitude = row.get("longitude")
+    ponto: GeoPoint | None = None
+    if latitude is not None and longitude is not None:
+        ponto = GeoPoint(coordinates=[float(longitude), float(latitude)])
+    return SchoolLocation(
+        co_entidade=row.get("co_entidade") or co_entidade,
+        endereco_origem=row.get("endereco_origem"),
+        ano_endereco_origem=row.get("ano_endereco_origem"),
+        latitude=latitude,
+        longitude=longitude,
+        geom=ponto,
+        geocoder=row.get("geocoder"),
+        geocode_precision=row.get("geocode_precision"),
+        confidence_score=row.get("confidence_score"),
+        geocoded_at=row.get("geocoded_at"),
+        needs_review=row.get("needs_review"),
+        is_geolocalizada=ponto is not None,
+    )
+
+
+def school_location(
+    repository: ServingRepository,
+    settings: Settings,
+    *,
+    co_entidade: str,
+) -> LocationResponse:
+    """Geolocalização dedicada da escola (`A3`).
+
+    404 **somente** quando a escola não existe no recorte MG (consulta de
+    existência com projeção mínima). Escola existente sem linha/coordenada na
+    dimensão geo é `200` com os campos em `null` e `is_geolocalizada=false`:
+    ausência de coordenada não é 404 e jamais vira `0`.
+    """
+    if not repository.school_exists(co_entidade):
+        raise not_found(f"escola {co_entidade} não encontrada no recorte MG")
+
+    data = _location(repository.get_school_location(co_entidade), co_entidade=co_entidade)
+    meta = build_meta(
+        contract_version=settings.contract_version,
+        ano_referencia=data.ano_endereco_origem,
+        etapa="bas",
+        universo=UNIVERSO_ESCOLAS_MG,
+        tabela=TABELA_GEOLOCALIZACAO,
+    )
+    return LocationResponse(data=data, meta=meta)

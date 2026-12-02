@@ -297,6 +297,27 @@ def full_schema() -> dict[str, dict[str, str]]:
     return {table: dict(columns) for table, columns in EXPECTED_COLUMNS.items()}
 
 
+def location_row(**overrides: Any) -> dict[str, Any]:
+    """Linha de `dim_escola_geolocalizacao` com coordenada (overrides mudam o resto)."""
+    row = null_row(
+        "dim_escola_geolocalizacao",
+        co_entidade="31000001",
+        endereco_origem="RUA MODELO 100, BELO HORIZONTE - MG",
+        ano_endereco_origem=2024,
+        latitude=-19.9167,
+        longitude=-43.9345,
+        geocoder="nominatim",
+        geocode_precision="rua",
+        confidence_score=0.95,
+        geocoded_at="2026-08-01T12:00:00",
+        address_hash="hash-interno",
+        is_current=1,
+        needs_review=0,
+    )
+    row.update(overrides)
+    return row
+
+
 def meta_publicacao_row(**overrides: Any) -> dict[str, Any]:
     """Linha de `meta_publicacao` (snapshot publicado) para o repositório fake."""
     row: dict[str, Any] = {
@@ -329,6 +350,7 @@ class FakeRepository:
         recorte: list[dict[str, Any]] | None = None,
         meta_publicacao: dict[str, Any] | None = None,
         mantenedoras: list[dict[str, Any]] | None = None,
+        locations: list[dict[str, Any]] | None = None,
     ) -> None:
         self.schema = schema if schema is not None else full_schema()
         self.schools = schools or []
@@ -346,6 +368,8 @@ class FakeRepository:
         self.meta_publicacao = meta_publicacao
         #: Linhas de `dim_mantenedora` (dimensão da rede).
         self.mantenedoras = mantenedoras or []
+        #: Linhas de `dim_escola_geolocalizacao` (dimensão geo corrente).
+        self.locations = locations or []
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.errors: dict[str, Exception] = {}
 
@@ -450,6 +474,25 @@ class FakeRepository:
         self._record("get_school_competidores", kwargs)
         rows = [r for r in self.competidores if r["co_entidade"] == kwargs["co_entidade"]]
         return sorted(rows, key=lambda r: r["nu_ano_censo"])
+
+    def school_exists(self, co_entidade: str) -> bool:
+        """Espelha `queries.school_exists_min`: só escola de MG conta.
+
+        A consulta real checa `mart_escola` com `is_mg = TRUE`; o fake replica a
+        semântica (escola de MG), não a tabela.
+        """
+        self._record("school_exists", {"co_entidade": co_entidade})
+        return any(
+            row["co_entidade"] == co_entidade and row.get("sg_uf") == "MG"
+            for row in self.schools
+        )
+
+    def get_school_location(self, co_entidade: str) -> dict[str, Any] | None:
+        self._record("get_school_location", {"co_entidade": co_entidade})
+        for row in self.locations:
+            if row["co_entidade"] == co_entidade:
+                return row
+        return None
 
     def get_municipio(self, co_municipio: str) -> dict[str, Any] | None:
         self._record("get_municipio", {"co_municipio": co_municipio})

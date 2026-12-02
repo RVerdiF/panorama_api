@@ -49,6 +49,14 @@ class ServingRepository(Protocol):
 
     def get_school_competidores(self, *, co_entidade: str) -> list[dict[str, Any]]: ...
 
+    def school_exists(self, co_entidade: str) -> bool:
+        """`True` quando a escola existe no recorte MG (projeção mínima, 1 coluna)."""
+        ...
+
+    def get_school_location(self, co_entidade: str) -> dict[str, Any] | None:
+        """`dim_escola_geolocalizacao` da escola; `None` = sem geolocalização."""
+        ...
+
     def get_municipio(self, co_municipio: str) -> dict[str, Any] | None: ...
 
     def get_market(
