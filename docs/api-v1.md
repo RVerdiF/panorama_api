@@ -165,6 +165,49 @@ Ordenação: `no_entidade ASC NULLS LAST, co_entidade ASC` — implementada como
 garante `NULLS LAST` em todas as versões.
 Excluídos na v1: `nu_cnpj_escola_privada`, `cnpj_completo_mantenedora`, `co_uf`,
 `co_distrito`, `tp_localizacao_diferenciada`, `is_cnpj_mantenedora_missing`.
+Esses seis campos são servidos pelo detalhe (`GET /v1/schools/{co_entidade}`);
+a projeção da lista continua com 25 colunas — contrato e custo inalterados.
+
+### `GET /v1/schools/{co_entidade}`
+Detalhe corrente da escola a partir de `dim_escola` (1 linha por escola, último
+ano observado; inclui escola inativa). Sem parâmetros de query (qualquer query
+string → 400), sem paginação e com envelope `{data, meta}`.
+
+`data` traz os mesmos 17 campos de `/v1/schools` **mais** os 6 que a lista não
+serve:
+
+| grupo | campos novos |
+|---|---|
+| identificação | `co_uf` (`31` = MG), `co_distrito` (9 dígitos = `co_municipio` + código do distrito) |
+| cadastro | `tp_localizacao_diferenciada` (código INEP cru; `0` = não se aplica) |
+| mantenedora | `nu_cnpj_escola_privada`, `cnpj_completo_mantenedora` (14 dígitos), `is_cnpj_mantenedora_missing` |
+
+- **CNPJ `null` ≡ "não informado", nunca "sem mantenedora"** (R2): a flag real
+  vem junto — `is_cnpj_mantenedora_missing` (ausência no censo) e
+  `is_cnpj_generic` (raiz genérica/placeholder). Medido em
+  `panorama-escola-staging`: as 200 459 linhas sem CNPJ têm
+  `is_cnpj_mantenedora_missing = true`, e nenhuma linha tem string vazia em
+  `cnpj_completo_mantenedora`/`nu_cnpj_escola_privada`.
+- **String vazia do serving sai como `null`.** `tp_localizacao_diferenciada`
+  vem `''` em 4 242 escolas de MG (medido); `co_uf`/`co_distrito` não têm vazio.
+  A normalização vale só para os 6 campos novos — os campos compartilhados com
+  `/v1/schools` mantêm o mapeamento atual (contrato da lista não muda).
+- Escola ausente **ou fora de MG** → 404 `NAO_ENCONTRADO`. Não existe 200 com
+  `data` nulo: a consulta filtra `sg_uf = 'MG'` e `LIMIT 1`.
+- `meta.ano_referencia = nu_ano_ultimo_registro`, `meta.etapa = bas`,
+  `meta.universo = escolas_mg` (a dimensão inclui inativas),
+  `meta.fonte.tabela = dim_escola`. `meta.avisos` é `[]`: o único aviso de
+  metodologia (`METODOLOGIA_INCOMPARAVEL_<ano>`) depende de
+  `n_etapas_metodologia_incomparavel`, que não existe em `dim_escola` — nenhum
+  aviso é inventado.
+- Sem agregação: `n_anos_serie`, `ano_primeiro_registro` e `ano_ultimo_registro`
+  vêm prontos da dimensão (nenhum `COUNT`/`MIN`/`MAX`).
+- **Custo medido** (dry-run em `panorama-escola-staging`, 2026-12-04):
+  **113 490 449 bytes** (113,5 MB) — 2ª consulta mais cara da v1, abaixo do teto
+  de 256 MB e do gatilho de revisão de 192 MB. O custo é o das colunas
+  projetadas: `dim_escola` é Brasil-wide, sem clustering/partição por
+  `co_entidade`. Mitigação existente é o cache HTTP/`ETag` + LRU
+  (`core/http_cache.py`); nenhum cache novo foi criado para esta rota.
 
 ### `GET /v1/schools/{co_entidade}/history`
 `ano_inicio`, `ano_fim` opcionais (`ano_inicio ≤ ano_fim`, senão 422). Sem
@@ -375,12 +418,24 @@ Raiz inexistente → 404; raiz existente sem linha no recorte → **200** com
     resolvida por `dados.anos()` (snapshot > `APP_ANOS_DISPONIVEIS`); o env virou
     fallback explícito, sinalizado por `ANOS_DE_FALLBACK_ENV`. Nenhum endpoint
     dependia de `/v1/markets` para isso — a correção do diagnóstico está aqui.
+15. **Detalhe da escola reusa o mapper e a projeção da lista não muda**
+    (`t_eed1c14b`). `SchoolDetail` é `School` + 6 campos e `_school_detail()`
+    parte de `_school()` — não existe segundo mapper dos mesmos campos. A
+    projeção de `/v1/schools` continua com as **25** colunas
+    (`queries.DIM_ESCOLA_SELECT` exclui `DIM_ESCOLA_DETAIL_ONLY`): expor as
+    novas ali mudaria o contrato da lista, que o card declara fora de escopo.
+    O detalhe projeta as 31 (`DIM_ESCOLA_DETAIL_SELECT`).
+16. **String vazia do serving vira `null` nos campos novos.** `dim_escola`
+    publica `''` em `tp_localizacao_diferenciada`; `''` não é dado (R2). A
+    normalização fica no mapper do detalhe e **não** toca nos campos
+    compartilhados com a lista, cujo contrato não pode mudar.
 
 ## Custo por consulta (dry-run contra `panorama-escola-staging`, sem faturamento)
 
 | consulta | bytes |
 |---|---|
 | `share` (escola ou mantenedora) | 181,1 MB |
+| `school_detail` (`dim_escola`, 31 colunas) | **113 490 449 bytes** (113,5 MB) |
 | busca `q` / por `co_municipio` / por `co_entidade` (`dim_escola`) | 152,4 MB |
 | busca `q` (`STRPOS(no_escola_busca, @q)`, pós-M1 — card `t_b69acec0`) | **109,7 MB** (109 729 772 bytes; teto 268 435 456) |
 | `history` | 123,0 MB |
@@ -406,6 +461,13 @@ BQ_LOCATION=us-central1 .venv/bin/python scripts/dry_run_templates.py
 
 O `share` da rede foi medido **sem** `co_municipio` (só `ano` + `etapa`), que é
 o caso mais largo da rota: 25,2 MB, bem abaixo do gatilho de revisão de 192 MB.
+
+O `school_detail` foi medido em 2026-12-04 (card `t_eed1c14b`): **113 490 449
+bytes** (113,5 MB), abaixo do teto de 256 MB e do gatilho de 192 MB. A projeção
+da lista (`DIM_ESCOLA_SELECT`, 25 colunas) não foi alterada neste card — a linha
+de 152,4 MB é a medição anterior dessa projeção e a de 109,7 MB é a da busca
+pós-M1 (`t_b69acec0`). As 6 colunas do detalhe são a diferença de projeção; o
+custo é cobrado pelas colunas lidas, não pelas linhas devolvidas.
 
 O `meta_publicacao` foi medido em 2026-12-01 (card `t_a47b53c7`) pelo mesmo
 `dry_run_templates.py`: `13.049.783` bytes, abaixo do teto de 256 MB. É a

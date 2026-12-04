@@ -58,6 +58,13 @@ SAMPLES: dict[str, dict[str, object]] = {
 ORCAMENTO_LOCATION = ("school_exists", "school_location")
 ORCAMENTO_LOCATION_MAX_BYTES = 16777216
 
+#: Detalhe da escola (`t_eed1c14b`): teto do endpoint é o teto global de
+#: faturamento (256 MB). Acima de 192 MB o valor precisa ser registrado e
+#: devolvido ao planner antes de continuar — o gatilho não falha o script, só
+#: sinaliza.
+SCHOOL_DETAIL_MAX_BYTES = 268435456
+SCHOOL_DETAIL_GATILHO_REVISAO_BYTES = 192 * 1024 * 1024
+
 #: CNPJ raiz usado nas amostras de mantenedora (8 dígitos, zero à esquerda).
 SAMPLE_CNPJ_RAIZ = "00012345"
 
@@ -85,6 +92,11 @@ def production_queries(project: str, dataset: str) -> dict[str, tuple[str, Param
         # `/v1/schools/{co_entidade}/location` (A3): existência com projeção
         # mínima + dimensão geo. A soma das duas é o orçamento de 16 MiB.
         "school_exists": queries.school_exists_min(
+            tabela, co_entidade=SAMPLE_CO_ENTIDADE
+        ),
+        # `/v1/schools/{co_entidade}` (card `t_eed1c14b`): detalhe com as 31
+        # colunas de `dim_escola`; é a 2ª consulta mais cara da v1.
+        "school_detail": queries.school_detail(
             tabela, co_entidade=SAMPLE_CO_ENTIDADE
         ),
         "school_location": queries.school_location(
@@ -207,6 +219,27 @@ def main() -> int:
             failures.append(
                 f"{' + '.join(ORCAMENTO_LOCATION)}: {total} bytes > "
                 f"orçamento {ORCAMENTO_LOCATION_MAX_BYTES}"
+            )
+
+    #: Detalhe da escola (`t_eed1c14b`): teto do endpoint + gatilho de revisão.
+    medido_detalhe = medidos_prod.get("school_detail")
+    if medido_detalhe is not None:
+        dentro_detalhe = medido_detalhe <= SCHOOL_DETAIL_MAX_BYTES
+        print()
+        print(
+            f"school_detail = {medido_detalhe} bytes "
+            f"({medido_detalhe / 1e6:.1f} MB) teto={SCHOOL_DETAIL_MAX_BYTES} bytes  "
+            f"{'ok' if dentro_detalhe else 'ACIMA DO TETO'}"
+        )
+        if medido_detalhe > SCHOOL_DETAIL_GATILHO_REVISAO_BYTES:
+            print(
+                "ATENCAO: school_detail acima do gatilho de revisao "
+                f"({SCHOOL_DETAIL_GATILHO_REVISAO_BYTES} bytes) — registrar a "
+                "medicao em docs/api-v1.md e devolver ao planner."
+            )
+        if not dentro_detalhe:
+            failures.append(
+                f"school_detail: {medido_detalhe} bytes > teto {SCHOOL_DETAIL_MAX_BYTES}"
             )
 
     if failures:

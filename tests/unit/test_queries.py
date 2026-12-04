@@ -332,6 +332,33 @@ def test_meta_publicacao_seleciona_as_cinco_colunas_sem_filtro():
     )
 
 
+def test_detalhe_da_escola_projeta_as_31_colunas_no_recorte_mg():
+    """`GET /v1/schools/{co_entidade}`: 31 colunas e filtro `sg_uf = 'MG'` (D6/D7)."""
+    sql, params = queries.school_detail(_fq, co_entidade="31000001")
+
+    selecionadas = sql.split("FROM", 1)[0].removeprefix("SELECT").strip().split(", ")
+    assert len(selecionadas) == 31
+    assert set(selecionadas) == set(EXPECTED_COLUMNS["dim_escola"]) - {"no_escola_busca"}
+    assert "no_escola_busca" not in selecionadas
+    assert "FROM `panorama-escola-staging.panorama_serving.dim_escola`" in sql
+    assert "WHERE co_entidade = @co_entidade AND sg_uf = 'MG'" in sql
+    assert "LIMIT 1" in sql
+    assert "GROUP BY" not in sql.upper() and "COUNT(" not in sql.upper()
+    assert params == [("co_entidade", "STRING", "31000001")]
+
+
+def test_lista_nao_projeta_as_seis_colunas_do_detalhe():
+    """A projeção de `/v1/schools` segue com 25 colunas (contrato e custo)."""
+    colunas = queries.DIM_ESCOLA_SELECT.split(", ")
+
+    assert len(colunas) == 25
+    assert queries.DIM_ESCOLA_DETAIL_ONLY.isdisjoint(colunas)
+    assert "no_escola_busca" not in colunas  # coluna de filtro, não de resposta
+    assert set(colunas) | queries.DIM_ESCOLA_DETAIL_ONLY == (
+        set(EXPECTED_COLUMNS["dim_escola"]) - {"no_escola_busca"}
+    )
+
+
 def test_existencia_de_escola_projeta_apenas_co_entidade():
     """D5: a consulta de existência projeta 1 coluna, nunca a tabela inteira.
 

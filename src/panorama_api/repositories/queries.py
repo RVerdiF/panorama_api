@@ -22,10 +22,28 @@ def _columns(table: str, *, exclude: frozenset[str] = frozenset()) -> str:
     return ", ".join(col for col in EXPECTED_COLUMNS[table] if col not in exclude)
 
 
-#: `no_escola_busca` é coluna de filtro, não campo de resposta: fica fora da
-#: projeção (a busca pós-troca custa o mesmo com ou sem ela no `SELECT` — o
-#: `WHERE` já obriga a ler a coluna, medido em `dry_run_templates.py`).
+#: Colunas publicadas em `dim_escola` que só o detalhe expõe (`t_eed1c14b`).
+#: A lista (`/v1/schools`) mantém a projeção de 25 colunas: expor estas lá
+#: mudaria o contrato da lista (fora do escopo do card) e encareceria a busca.
+DIM_ESCOLA_DETAIL_ONLY: Final = frozenset(
+    {
+        "co_uf",
+        "co_distrito",
+        "tp_localizacao_diferenciada",
+        "nu_cnpj_escola_privada",
+        "cnpj_completo_mantenedora",
+        "is_cnpj_mantenedora_missing",
+    }
+)
+#: `no_escola_busca` é coluna de filtro, não campo de resposta: fica fora das
+#: duas projeções (a busca custa o mesmo com ou sem ela no `SELECT` — o `WHERE`
+#: já obriga a ler a coluna; ver `dry_run_templates.py`, `t_b69acec0`).
 DIM_ESCOLA_SELECT: Final = _columns(
+    "dim_escola", exclude=DIM_ESCOLA_DETAIL_ONLY | {"no_escola_busca"}
+)
+#: Projeção do detalhe (`GET /v1/schools/{co_entidade}`): as 31 colunas
+#: publicadas que são campo de resposta (`no_escola_busca` é filtro).
+DIM_ESCOLA_DETAIL_SELECT: Final = _columns(
     "dim_escola", exclude=frozenset({"no_escola_busca"})
 )
 MART_ESCOLA_SELECT: Final = _columns("mart_escola", exclude=frozenset({"is_mg"}))
@@ -89,6 +107,23 @@ def search_schools(
         f"LIMIT {limit + 1} OFFSET {offset}"
     )
     return sql, params
+
+
+def school_detail(fq: TableRef, *, co_entidade: str) -> tuple[str, Params]:
+    """Linha corrente de `dim_escola` para `GET /v1/schools/{co_entidade}`.
+
+    Uma linha por escola (último ano observado) e projeção das **31** colunas
+    servidas. O recorte `sg_uf = 'MG'` faz a escola fora de MG não ter linha —
+    a API responde 404, nunca 200 com `null`s (D7). Sem agregação: `n_anos_serie`
+    e os anos de primeiro/último registro já vêm prontos da dimensão (D8).
+    """
+    sql = (
+        f"SELECT {DIM_ESCOLA_DETAIL_SELECT}\n"
+        f"FROM {fq('dim_escola')}\n"
+        "WHERE co_entidade = @co_entidade AND sg_uf = 'MG'\n"
+        "LIMIT 1"
+    )
+    return sql, [("co_entidade", "STRING", co_entidade)]
 
 
 #: Listagem do recorte da busca web (card `t_6a9f6b6f`, decisões V6-P4).

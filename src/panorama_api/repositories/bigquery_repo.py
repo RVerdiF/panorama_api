@@ -133,6 +133,12 @@ class BigQueryServingRepository:
         )
         return rows[0] if rows else None
 
+    def get_school_detail(self, co_entidade: str) -> dict[str, Any] | None:
+        """Detalhe da escola: as 31 colunas de `dim_escola`, `None` fora de MG."""
+        sql, params = queries.school_detail(self._fq, co_entidade=co_entidade)
+        rows = self._run(sql, params, endpoint="school_detail")
+        return rows[0] if rows else None
+
     def list_escolas_recorte(
         self,
         *,
