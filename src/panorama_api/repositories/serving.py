@@ -23,6 +23,10 @@ class ServingRepository(Protocol):
 
     def get_school(self, co_entidade: str) -> dict[str, Any] | None: ...
 
+    def get_school_detail(self, co_entidade: str) -> dict[str, Any] | None:
+        """`dim_escola` da escola (31 colunas) ou `None` quando não há linha em MG."""
+        ...
+
     def list_escolas_recorte(
         self,
         *,

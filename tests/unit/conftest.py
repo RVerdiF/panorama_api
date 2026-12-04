@@ -425,6 +425,14 @@ class FakeRepository:
                 return row
         return None
 
+    def get_school_detail(self, co_entidade: str) -> dict[str, Any] | None:
+        """Espelha `queries.school_detail`: linha de `dim_escola` no recorte MG."""
+        self._record("get_school_detail", {"co_entidade": co_entidade})
+        for row in self.schools:
+            if row["co_entidade"] == co_entidade and row.get("sg_uf") == "MG":
+                return row
+        return None
+
     def list_escolas_recorte(self, **kwargs: Any) -> list[dict[str, Any]]:
         """Espelha `queries.escolas_recorte`: filtros, `NULLS LAST` e LIMIT L+1."""
         self._record("list_escolas_recorte", kwargs)

@@ -21,7 +21,23 @@ def _columns(table: str, *, exclude: frozenset[str] = frozenset()) -> str:
     return ", ".join(col for col in EXPECTED_COLUMNS[table] if col not in exclude)
 
 
-DIM_ESCOLA_SELECT: Final = _columns("dim_escola")
+#: Colunas publicadas em `dim_escola` que só o detalhe expõe (`t_eed1c14b`).
+#: A lista (`/v1/schools`) mantém a projeção de 25 colunas: expor estas lá
+#: mudaria o contrato da lista (fora do escopo do card) e encareceria a busca.
+DIM_ESCOLA_DETAIL_ONLY: Final = frozenset(
+    {
+        "co_uf",
+        "co_distrito",
+        "tp_localizacao_diferenciada",
+        "nu_cnpj_escola_privada",
+        "cnpj_completo_mantenedora",
+        "is_cnpj_mantenedora_missing",
+    }
+)
+DIM_ESCOLA_SELECT: Final = _columns("dim_escola", exclude=DIM_ESCOLA_DETAIL_ONLY)
+#: Projeção do detalhe (`GET /v1/schools/{co_entidade}`): as 31 colunas servidas.
+DIM_ESCOLA_DETAIL_SELECT: Final = _columns("dim_escola")
+
 MART_ESCOLA_SELECT: Final = _columns("mart_escola", exclude=frozenset({"is_mg"}))
 MART_ESCOLA_INDICADORES_SELECT: Final = _columns("mart_escola_indicadores")
 MART_COMPETIDORES_SELECT: Final = _columns("mart_competidores")
@@ -79,6 +95,23 @@ def search_schools(
         f"LIMIT {limit + 1} OFFSET {offset}"
     )
     return sql, params
+
+
+def school_detail(fq: TableRef, *, co_entidade: str) -> tuple[str, Params]:
+    """Linha corrente de `dim_escola` para `GET /v1/schools/{co_entidade}`.
+
+    Uma linha por escola (último ano observado) e projeção das **31** colunas
+    servidas. O recorte `sg_uf = 'MG'` faz a escola fora de MG não ter linha —
+    a API responde 404, nunca 200 com `null`s (D7). Sem agregação: `n_anos_serie`
+    e os anos de primeiro/último registro já vêm prontos da dimensão (D8).
+    """
+    sql = (
+        f"SELECT {DIM_ESCOLA_DETAIL_SELECT}\n"
+        f"FROM {fq('dim_escola')}\n"
+        "WHERE co_entidade = @co_entidade AND sg_uf = 'MG'\n"
+        "LIMIT 1"
+    )
+    return sql, [("co_entidade", "STRING", co_entidade)]
 
 
 #: Listagem do recorte da busca web (card `t_6a9f6b6f`, decisões V6-P4).

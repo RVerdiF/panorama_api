@@ -31,6 +31,8 @@ from panorama_api.schemas.schools import (
     HistoryResponse,
     LocationResponse,
     School,
+    SchoolDetail,
+    SchoolDetailResponse,
     SchoolLocation,
     SchoolsResponse,
 )
@@ -66,6 +68,38 @@ def _school(row: Mapping[str, Any]) -> School:
         n_anos_serie=row.get("n_anos_serie"),
         ano_primeiro_registro=row.get("ano_primeiro_registro"),
         ano_ultimo_registro=row.get("ano_ultimo_registro"),
+    )
+
+
+def _texto(value: Any) -> str | None:
+    """String do serving normalizada: `''` (e só espaços) vira `None`.
+
+    `dim_escola` publica `''` em campos de código — medido em
+    `panorama-escola-staging`: `tp_localizacao_diferenciada = ''` em 4 242
+    escolas de MG, enquanto `co_distrito`/`co_uf`/CNPJs não têm vazio (só NULL).
+    String vazia não é dado: sai como `null` (R2), nunca como `""`.
+    """
+    if isinstance(value, str):
+        value = value.strip()
+        return value or None
+    return value
+
+
+def _school_detail(row: Mapping[str, Any]) -> SchoolDetail:
+    """`School` + os 6 campos novos — reaproveita o mapper da lista (D5).
+
+    Nenhum campo é remapeado aqui: o que a lista já expõe vem de `_school`; só
+    as colunas que a lista não projeta são acrescentadas (e normalizadas).
+    """
+    base = _school(row)
+    return SchoolDetail(
+        **base.model_dump(),
+        co_uf=_texto(row.get("co_uf")),
+        co_distrito=_texto(row.get("co_distrito")),
+        tp_localizacao_diferenciada=_texto(row.get("tp_localizacao_diferenciada")),
+        nu_cnpj_escola_privada=_texto(row.get("nu_cnpj_escola_privada")),
+        cnpj_completo_mantenedora=_texto(row.get("cnpj_completo_mantenedora")),
+        is_cnpj_mantenedora_missing=row.get("is_cnpj_mantenedora_missing"),
     )
 
 
@@ -108,6 +142,37 @@ def search_schools(
         tabela=TABELA_ESCOLA,
     )
     return SchoolsResponse(data=[_school(row) for row in rows], meta=meta, page=page)
+
+
+def school_detail(
+    repository: ServingRepository,
+    settings: Settings,
+    *,
+    co_entidade: str,
+) -> SchoolDetailResponse:
+    """Detalhe corrente da escola (`dim_escola`, 31 colunas).
+
+    Sem linha em MG → 404 `NAO_ENCONTRADO`; nunca 200 com `data` nulo ou com
+    campos zerados. `meta.ano_referencia` é o `nu_ano_ultimo_registro` da
+    dimensão (o ano em que a escola foi vista por último), `universo` é
+    `escolas_mg` (a dimensão inclui inativas) e nenhum aviso é inventado: o
+    único aviso de metodologia existente (`METODOLOGIA_INCOMPARAVEL_<ano>`)
+    depende de `n_etapas_metodologia_incomparavel`, que não existe em
+    `dim_escola` — logo, lista vazia.
+    """
+    row = repository.get_school_detail(co_entidade)
+    if row is None:
+        raise not_found(f"escola {co_entidade} não encontrada no recorte MG")
+
+    data = _school_detail(row)
+    meta = build_meta(
+        contract_version=settings.contract_version,
+        ano_referencia=data.nu_ano_ultimo_registro,
+        etapa="bas",
+        universo=UNIVERSO_ESCOLAS_MG,
+        tabela=TABELA_ESCOLA,
+    )
+    return SchoolDetailResponse(data=data, meta=meta)
 
 
 def _history_item(row: Mapping[str, Any]) -> HistoryItem:
