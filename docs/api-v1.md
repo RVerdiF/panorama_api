@@ -167,6 +167,37 @@ matrícula + flags, rendimento + flags e geolocalização. 0 linhas → 404.
 Excluídos: `geom`, `endereco_origem`, `ano_endereco_origem`, `geocoder`,
 CNPJs completos, `is_mg`.
 
+### `GET /v1/schools/{co_entidade}/evolution`
+Mudanças de atributo da escola entre anos, a partir de `mart_escola` (grão
+`co_entidade × nu_ano_censo`). Sem parâmetros de query (qualquer query string →
+400), sem paginação e com envelope `{data, meta}` — a série é limitada pelos
+anos do contrato. Um item por `nu_ano_censo`, ordenado ascendente.
+
+`data` = `{co_entidade, items}`; cada item traz `nu_ano_censo` e as 6 flags de
+descontinuidade histórica: `flg_nome_mudou`, `flg_mantenedora_mudou`,
+`flg_situacao_mudou`, `flg_categoria_mudou`, `flg_municipio_mudou`,
+`flg_oferta_mudou`.
+
+- **Tri-estado, `null` ≠ `false`.** `null` = sem baseline (primeiro ano da
+  escola, início da série 2020 ou retorno após lacuna) **ou** oferta
+  desconhecida em algum dos dois anos; `false` = comparado e igual;
+  `true` = mudou. Nenhum `COALESCE(flg_*, FALSE)` e nenhum default `false` no
+  schema: converter `null` em `false` afirmaria uma comparação que não
+  aconteceu.
+- `flg_oferta_mudou` compara a oferta de etapas entre anos consecutivos e
+  **ignora PROF e EJA na transição 2024→2025** (quebra metodológica INEP). A
+  definição vai em `meta.definicoes.flg_oferta_mudou`.
+- `meta.avisos` traz `METODOLOGIA_INCOMPARAVEL_<ano>` para cada ano com
+  `n_etapas_metodologia_incomparavel`; `meta.fonte.tabela = mart_escola`,
+  `meta.universo = escolas_mg`, `meta.etapa = bas` e `meta.ano_referencia` é o
+  ano do último item.
+- Escola fora do recorte MG → 404 `NAO_ENCONTRADO`. Escola em MG sem série no
+  mart → 404 com o detalhe do recorte: **nunca** 200 com `items: []`.
+- A API **não** recalcula nenhuma flag: elas vêm prontas do mart publicadas pelo
+  `mvp-4`. Projeção mínima de 9 colunas (`co_entidade`, `nu_ano_censo`,
+  `n_etapas_metodologia_incomparavel` + as 6 flags), sem `JOIN` e sem reusar a
+  projeção de 60+ colunas do `/history`.
+
 ### `GET /v1/schools/{co_entidade}/location`
 Geolocalização corrente dedicada, a partir de `dim_escola_geolocalizacao` (dimensão
 corrente, 1 linha por escola; não é série por ano). Sem parâmetros de query
@@ -374,6 +405,7 @@ Raiz inexistente → 404; raiz existente sem linha no recorte → **200** com
 | `concentracao` | 41,3 MB |
 | `mantenedora_share` (`ano` + `etapa`) | **25,2 MB** (25 185 335 bytes) |
 | `indicators` | 21,8 MB |
+| `school_evolution` (`mart_escola`, 9 colunas) | **19 106 592 bytes** (19,1 MB) |
 | `market` | 21,2 MB |
 | `competidores` | 14,6 MB |
 | `meta_publicacao` (snapshot de `/v1/meta`) | 13.049.783 bytes (13,0 MB) |
@@ -437,6 +469,21 @@ MG em cada tabela e **0** escolas de `dim_escola` (MG) ausentes de `mart_escola`
 
 `school_location` isolada custa 0,4 MB com `co_entidade` como única coluna e
 1,85 MB com as 11 colunas — a laje geo está dentro do previsto (~2 MB).
+
+### Custo medido do `/evolution` (card `t_84c5cd5d`)
+
+`GET /v1/schools/{co_entidade}/evolution` faz **uma** consulta com projeção
+mínima (9 colunas), medida em 2026-12-04 pelo `dry_run_templates.py` contra
+`panorama-escola-staging`:
+
+| consulta | SQL | bytes |
+|---|---|---|
+| `school_evolution` | `SELECT co_entidade, nu_ano_censo, n_etapas_metodologia_incomparavel, flg_*_mudou (6) FROM mart_escola WHERE co_entidade = @co_entidade AND is_mg = TRUE ORDER BY nu_ano_censo ASC` | **19 106 592** |
+
+O teto do card é **33 554 432 bytes (32 MiB)** por escola (baseline do mart:
+16,9 MB), com folga de ~13,4 MB. O `dry_run_templates.py` falha (exit 1) se a
+consulta passar do teto, e a projeção do `/history` (60+ colunas, 123 MB) é
+proibida aqui — é o principal risco de custo desta rota.
 
 O teto canônico é **256 MB** (`API_BQ_MAX_BYTES_BILLED` = `268435456`), decisão
 D2 do `t_ec4d1b26`: todas as consultas acima passam, com folga menor na de share
