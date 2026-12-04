@@ -67,6 +67,7 @@ from fastapi.testclient import TestClient
 
 from panorama_api.config import Settings
 from panorama_api.contract import OFERTA_ETAPAS
+from panorama_api.core.texto import normalizar_busca
 from panorama_api.main import create_app
 from panorama_api.repositories.expected_schema import EXPECTED_COLUMNS
 
@@ -83,10 +84,18 @@ def null_row(table: str, **overrides: Any) -> dict[str, Any]:
 
 
 def school_row(**overrides: Any) -> dict[str, Any]:
+    #: `no_escola_busca` é derivada de `no_entidade` pela regra do macro
+    #: (como no serving); overrides podem fixá-la explicitamente.
+    no_entidade = overrides.get("no_entidade", "ESCOLA MODELO")
+    no_escola_busca = overrides.get(
+        "no_escola_busca",
+        None if no_entidade is None else normalizar_busca(no_entidade),
+    )
     row = null_row(
         "dim_escola",
         co_entidade="31000001",
-        no_entidade="ESCOLA MODELO",
+        no_entidade=no_entidade,
+        no_escola_busca=no_escola_busca,
         co_municipio="3106200",
         no_municipio="BELO HORIZONTE",
         sg_uf="MG",
@@ -413,8 +422,13 @@ class FakeRepository:
         if kwargs.get("co_municipio") is not None:
             rows = [r for r in rows if r["co_municipio"] == kwargs["co_municipio"]]
         if kwargs.get("q") is not None:
-            termo = kwargs["q"].lower()
-            rows = [r for r in rows if termo in (r.get("no_entidade") or "").lower()]
+            termo = normalizar_busca(kwargs["q"])
+            rows = [
+                r
+                for r in rows
+                if termo
+                in (r.get("no_escola_busca") or normalizar_busca(r.get("no_entidade") or ""))
+            ]
         if kwargs.get("tp_dependencia") is not None:
             rows = [r for r in rows if r["tp_dependencia"] == kwargs["tp_dependencia"]]
         if kwargs.get("apenas_ativas"):
@@ -425,6 +439,14 @@ class FakeRepository:
         self._record("get_school", {"co_entidade": co_entidade})
         for row in self.schools:
             if row["co_entidade"] == co_entidade:
+                return row
+        return None
+
+    def get_school_detail(self, co_entidade: str) -> dict[str, Any] | None:
+        """Espelha `queries.school_detail`: linha de `dim_escola` no recorte MG."""
+        self._record("get_school_detail", {"co_entidade": co_entidade})
+        for row in self.schools:
+            if row["co_entidade"] == co_entidade and row.get("sg_uf") == "MG":
                 return row
         return None
 

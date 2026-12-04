@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Final
 
+from panorama_api.core.texto import normalizar_busca
 from panorama_api.repositories.expected_schema import EXPECTED_COLUMNS, FLAGS_MUDANCA
 
 TableRef = Callable[[str], str]
@@ -21,7 +22,30 @@ def _columns(table: str, *, exclude: frozenset[str] = frozenset()) -> str:
     return ", ".join(col for col in EXPECTED_COLUMNS[table] if col not in exclude)
 
 
-DIM_ESCOLA_SELECT: Final = _columns("dim_escola")
+#: Colunas publicadas em `dim_escola` que só o detalhe expõe (`t_eed1c14b`).
+#: A lista (`/v1/schools`) mantém a projeção de 25 colunas: expor estas lá
+#: mudaria o contrato da lista (fora do escopo do card) e encareceria a busca.
+DIM_ESCOLA_DETAIL_ONLY: Final = frozenset(
+    {
+        "co_uf",
+        "co_distrito",
+        "tp_localizacao_diferenciada",
+        "nu_cnpj_escola_privada",
+        "cnpj_completo_mantenedora",
+        "is_cnpj_mantenedora_missing",
+    }
+)
+#: `no_escola_busca` é coluna de filtro, não campo de resposta: fica fora das
+#: duas projeções (a busca custa o mesmo com ou sem ela no `SELECT` — o `WHERE`
+#: já obriga a ler a coluna; ver `dry_run_templates.py`, `t_b69acec0`).
+DIM_ESCOLA_SELECT: Final = _columns(
+    "dim_escola", exclude=DIM_ESCOLA_DETAIL_ONLY | {"no_escola_busca"}
+)
+#: Projeção do detalhe (`GET /v1/schools/{co_entidade}`): as 31 colunas
+#: publicadas que são campo de resposta (`no_escola_busca` é filtro).
+DIM_ESCOLA_DETAIL_SELECT: Final = _columns(
+    "dim_escola", exclude=frozenset({"no_escola_busca"})
+)
 #: `/history` projeta o mart sem as flags de mudança (`A5`): elas têm rota
 #: própria (`/evolution`) com projeção dedicada e não ampliam o custo do
 #: histórico, que é um endpoint distinto.
@@ -62,8 +86,12 @@ def search_schools(
         # BigQuery Standard SQL não aceita a cláusula ESCAPE do LIKE; `STRPOS`
         # faz busca literal de substring ("contém") sem curingas — `%` e `_` do
         # termo são tratados como texto, não como wildcard.
-        clauses.append("STRPOS(LOWER(no_entidade), @q) > 0")
-        params.append(("q", "STRING", q.lower()))
+        # A coluna `no_escola_busca` já vem normalizada do serving (macro
+        # `no_escola_busca` do dbt: upper + sem acento + espaços colapsados);
+        # o termo é normalizado em Python pela mesma regra (`core/texto.py`),
+        # por isso nada de `LOWER`/`NORMALIZE` no SQL.
+        clauses.append("STRPOS(no_escola_busca, @q) > 0")
+        params.append(("q", "STRING", normalizar_busca(q)))
     if co_entidade is not None:
         clauses.append("co_entidade = @co_entidade")
         params.append(("co_entidade", "STRING", co_entidade))
@@ -84,6 +112,23 @@ def search_schools(
         f"LIMIT {limit + 1} OFFSET {offset}"
     )
     return sql, params
+
+
+def school_detail(fq: TableRef, *, co_entidade: str) -> tuple[str, Params]:
+    """Linha corrente de `dim_escola` para `GET /v1/schools/{co_entidade}`.
+
+    Uma linha por escola (último ano observado) e projeção das **31** colunas
+    servidas. O recorte `sg_uf = 'MG'` faz a escola fora de MG não ter linha —
+    a API responde 404, nunca 200 com `null`s (D7). Sem agregação: `n_anos_serie`
+    e os anos de primeiro/último registro já vêm prontos da dimensão (D8).
+    """
+    sql = (
+        f"SELECT {DIM_ESCOLA_DETAIL_SELECT}\n"
+        f"FROM {fq('dim_escola')}\n"
+        "WHERE co_entidade = @co_entidade AND sg_uf = 'MG'\n"
+        "LIMIT 1"
+    )
+    return sql, [("co_entidade", "STRING", co_entidade)]
 
 
 #: Listagem do recorte da busca web (card `t_6a9f6b6f`, decisões V6-P4).

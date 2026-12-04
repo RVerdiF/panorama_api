@@ -20,6 +20,7 @@ from panorama_api.schemas.schools import (
     EvolutionResponse,
     HistoryResponse,
     LocationResponse,
+    SchoolDetailResponse,
     SchoolsResponse,
 )
 from panorama_api.services import schools as service
@@ -40,6 +41,8 @@ SCHOOLS_PARAMS = frozenset(
 )
 HISTORY_PARAMS = frozenset({"ano_inicio", "ano_fim"})
 EVOLUTION_PARAMS = frozenset()
+#: `GET /schools/{co_entidade}` não aceita query string (qualquer uma → 400).
+SCHOOL_DETAIL_PARAMS = frozenset()
 LOCATION_PARAMS = frozenset()
 INDICATORS_PARAMS = frozenset({"ano"})
 COMPETITORS_PARAMS = frozenset()
@@ -96,6 +99,35 @@ def list_schools(
         limit=limite,
         offset=deslocamento,
     )
+
+
+@router.get(
+    "/schools/{co_entidade}",
+    response_model=SchoolDetailResponse,
+    responses=PROBLEM_RESPONSES,
+    summary="Detalhe corrente da escola (dim_escola)",
+    description=(
+        "Detalhe da escola a partir de `dim_escola` (uma linha por escola, último "
+        "ano observado): identificação, cadastro, mantenedora, oferta tri-estado e "
+        "série resumida. Sem parâmetros de query (qualquer query string → 400) e "
+        "sem paginação: envelope `{data, meta}`. Traz os campos que `/schools` não "
+        "expõe — `co_uf`, `co_distrito`, `tp_localizacao_diferenciada`, "
+        "`nu_cnpj_escola_privada`, `cnpj_completo_mantenedora` e "
+        "`is_cnpj_mantenedora_missing`. CNPJ `null` é 'não informado', nunca 'sem "
+        "mantenedora': a flag real que explica a ausência vem junto "
+        "(`is_cnpj_mantenedora_missing`, `is_cnpj_generic`). String vazia do "
+        "serving sai como `null`. Escola ausente ou fora do recorte MG → 404 "
+        "`NAO_ENCONTRADO`; não existe 200 com `data` nulo."
+    ),
+    dependencies=[Depends(unknown_params_guard(SCHOOL_DETAIL_PARAMS))],
+)
+def school_detail(
+    co_entidade: str,
+    repository: ServingRepository = Depends(get_repository),
+    settings: Settings = Depends(get_app_settings),
+) -> SchoolDetailResponse:
+    entidade = validation.co_entidade(co_entidade)
+    return service.school_detail(repository, settings, co_entidade=entidade)
 
 
 @router.get(

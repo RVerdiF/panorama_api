@@ -25,11 +25,67 @@ def test_busca_parametriza_o_termo_e_trata_curinga_como_texto():
     )
 
     valor = next(value for name, _, value in params if name == "q")
-    # STRPOS: substring literal — `%` e `_` não são wildcard
-    assert valor == "50%_a\\b"
-    assert "STRPOS(LOWER(no_entidade), @q) > 0" in sql
+    # STRPOS: substring literal — `%` e `_` não são wildcard; o termo é
+    # normalizado (upper) pela regra do macro dbt `no_escola_busca`.
+    assert valor == "50%_A\\B"
+    assert "STRPOS(no_escola_busca, @q) > 0" in sql
     assert "LIKE" not in sql
     assert "50%" not in sql
+
+
+def test_busca_normaliza_termo_com_acento_antes_do_parametro():
+    sql, params = queries.search_schools(
+        _fq,
+        q="  João  ",
+        co_entidade=None,
+        co_municipio=None,
+        tp_dependencia=None,
+        apenas_ativas=False,
+        limit=20,
+        offset=0,
+    )
+
+    assert params == [("q", "STRING", "JOAO")]
+    # Nada de LOWER/NORMALIZE no SQL: a coluna já vem normalizada do serving.
+    assert "LOWER(" not in sql
+    assert "NORMALIZE" not in sql
+    assert "STRPOS(no_escola_busca, @q) > 0" in sql
+
+
+def test_busca_nao_usa_no_entidade_na_clausula():
+    sql, _ = queries.search_schools(
+        _fq,
+        q="joao",
+        co_entidade=None,
+        co_municipio=None,
+        tp_dependencia=None,
+        apenas_ativas=False,
+        limit=20,
+        offset=0,
+    )
+
+    where = sql.split("WHERE", 1)[1].split("ORDER BY", 1)[0]
+    assert "no_entidade" not in where
+    # `no_entidade` continua na projeção (campo de resposta) e na ordenação.
+    assert "no_entidade" in sql.split("FROM", 1)[0]
+    assert "ORDER BY (no_entidade IS NULL), no_entidade, co_entidade" in sql
+
+
+def test_busca_nao_projeta_a_coluna_de_filtro():
+    sql, _ = queries.search_schools(
+        _fq,
+        q="joao",
+        co_entidade=None,
+        co_municipio=None,
+        tp_dependencia=None,
+        apenas_ativas=False,
+        limit=20,
+        offset=0,
+    )
+
+    select = sql.split("SELECT", 1)[1].split("FROM", 1)[0]
+    assert "no_escola_busca" not in select
+    assert "no_escola_busca" in sql.split("WHERE", 1)[1]
 
 
 def test_busca_nao_interpola_valor_do_cliente():
@@ -273,6 +329,33 @@ def test_meta_publicacao_seleciona_as_cinco_colunas_sem_filtro():
         "SELECT active_run_id, generation, published_at, anos_disponiveis, "
         "ano_mais_recente\n"
         "FROM `panorama-escola-staging.panorama_serving.meta_publicacao`"
+    )
+
+
+def test_detalhe_da_escola_projeta_as_31_colunas_no_recorte_mg():
+    """`GET /v1/schools/{co_entidade}`: 31 colunas e filtro `sg_uf = 'MG'` (D6/D7)."""
+    sql, params = queries.school_detail(_fq, co_entidade="31000001")
+
+    selecionadas = sql.split("FROM", 1)[0].removeprefix("SELECT").strip().split(", ")
+    assert len(selecionadas) == 31
+    assert set(selecionadas) == set(EXPECTED_COLUMNS["dim_escola"]) - {"no_escola_busca"}
+    assert "no_escola_busca" not in selecionadas
+    assert "FROM `panorama-escola-staging.panorama_serving.dim_escola`" in sql
+    assert "WHERE co_entidade = @co_entidade AND sg_uf = 'MG'" in sql
+    assert "LIMIT 1" in sql
+    assert "GROUP BY" not in sql.upper() and "COUNT(" not in sql.upper()
+    assert params == [("co_entidade", "STRING", "31000001")]
+
+
+def test_lista_nao_projeta_as_seis_colunas_do_detalhe():
+    """A projeção de `/v1/schools` segue com 25 colunas (contrato e custo)."""
+    colunas = queries.DIM_ESCOLA_SELECT.split(", ")
+
+    assert len(colunas) == 25
+    assert queries.DIM_ESCOLA_DETAIL_ONLY.isdisjoint(colunas)
+    assert "no_escola_busca" not in colunas  # coluna de filtro, não de resposta
+    assert set(colunas) | queries.DIM_ESCOLA_DETAIL_ONLY == (
+        set(EXPECTED_COLUMNS["dim_escola"]) - {"no_escola_busca"}
     )
 
 

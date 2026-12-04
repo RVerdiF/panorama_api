@@ -109,6 +109,16 @@ Duas coisas diferentes, com fontes diferentes:
   Guiné), não "sem coordenada". `needs_review` é exposto como o inteiro cru do
   serving (`0`/`1`), sem tradução para booleano ou texto, e `ano_endereco_origem`
   é o ano do endereço que originou a coordenada — não é ano censitário.
+- **Detalhe da escola (`/v1/schools/{co_entidade}`, `dim_escola`).** Os CNPJs
+  (`cnpj_completo_mantenedora`, `nu_cnpj_escola_privada`) e a raiz
+  (`cnpj_raiz_mantenedora`) são `null` quando não informados — **nunca** "sem
+  mantenedora" — e vêm sempre com a flag real que explica a ausência:
+  `is_cnpj_mantenedora_missing` (não informado no censo) e `is_cnpj_generic`
+  (raiz genérica/placeholder). Medido em `panorama-escola-staging`: 200 459
+  linhas sem CNPJ, todas com `is_cnpj_mantenedora_missing = true`. O campo de
+  código `tp_localizacao_diferenciada` vem `''` em parte das escolas de MG e é
+  serializado como `null` — string vazia não é dado, do mesmo modo que `0` não é
+  ausência. Campos compartilhados com `/v1/schools` mantêm a serialização atual.
 - **Mantenedora (rede).** `no_grupo` nulo continua `null` (rede sem rótulo de
   grupo publicado) e não vira string vazia. No share da rede, raiz existente sem
   linha no recorte responde **200** com `data.items: []` e `page.returned: 0`;
@@ -179,6 +189,10 @@ modo que o cliente pode ramificar sem parsear `detail`. Erro nunca vira `200` co
 lista vazia nem com zeros.
 
 ## R6. Paginação
+
+> `GET /v1/schools/{co_entidade}` (detalhe de uma linha) **não** é lista: não tem
+> `page`, `limit` ou `offset`, e qualquer query string responde 400. As regras
+> abaixo valem só para os endpoints de lista.
 
 - Offset/limit: `limit` (default e teto **por endpoint**, conforme o custo da
   consulta) e `offset` (default `0`), com `offset ≤ 1000`.

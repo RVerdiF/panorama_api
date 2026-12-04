@@ -69,23 +69,37 @@ _TX: Final[dict[str, str]] = {
 }
 
 _DIM_ESCOLA: Final[dict[str, str]] = {
+    # 32 colunas servidas por `dim_escola` (INFORMATION_SCHEMA de
+    # `panorama-escola-staging.panorama_serving`): as 31 de resposta
+    # (`t_eed1c14b`) mais `no_escola_busca`, coluna de filtro da busca
+    # (`t_b69acec0`) que não é campo de resposta.
     "co_entidade": STRING,
     "no_entidade": STRING,
     "sg_uf": STRING,
+    "co_uf": STRING,
     "co_municipio": STRING,
     "no_municipio": STRING,
+    "co_distrito": STRING,
     "tp_dependencia": STRING,
     "tp_categoria_escola_privada": STRING,
     "tp_localizacao": STRING,
+    "tp_localizacao_diferenciada": STRING,
     "tp_situacao_funcionamento": STRING,
+    "nu_cnpj_escola_privada": STRING,
+    "cnpj_completo_mantenedora": STRING,
     "cnpj_raiz_mantenedora": STRING,
     "is_cnpj_generic": BOOLEAN,
+    "is_cnpj_mantenedora_missing": BOOLEAN,
     "is_oferta_desconhecida": BOOLEAN,
     "nu_ano_ultimo_registro": INTEGER,
     "n_anos_serie": INTEGER,
     "ano_primeiro_registro": INTEGER,
     "ano_ultimo_registro": INTEGER,
     **_OFERTA,
+    # Forma normalizada de `no_entidade` publicada pelo serving (contrato
+    # mvp-4, macro dbt `no_escola_busca`). Fail-closed: se o serving não a
+    # publicar, o startup falha em vez de a busca degradar silenciosamente.
+    "no_escola_busca": STRING,
 }
 
 #: Flags de mudança de atributo entre anos consecutivos (`A5`, publicadas no

@@ -47,6 +47,30 @@ class School(BaseModel):
     ano_ultimo_registro: int | None
 
 
+class SchoolDetail(School):
+    """Detalhe da escola (`GET /v1/schools/{co_entidade}`).
+
+    O mesmo `School` de `/v1/schools` mais os 6 campos que `dim_escola` já
+    publica e a lista não expõe. `co_distrito` é o código do distrito
+    (concatenação `co_municipio` + distrito; 9 dígitos) e
+    `tp_localizacao_diferenciada` é o código INEP cru (`0` = não se aplica).
+    CNPJ `null` significa **não informado**, nunca "sem mantenedora": a flag
+    real que explica a ausência vem junto (`is_cnpj_mantenedora_missing`,
+    mais `is_cnpj_generic` herdado de `School`).
+    """
+
+    co_uf: str | None
+    co_distrito: str | None
+    tp_localizacao_diferenciada: str | None
+    nu_cnpj_escola_privada: str | None = Field(
+        description="CNPJ de 14 dígitos da escola quando ela é pessoa jurídica própria."
+    )
+    cnpj_completo_mantenedora: str | None = Field(
+        description="CNPJ de 14 dígitos da mantenedora; `null` = não informado (ver flag)."
+    )
+    is_cnpj_mantenedora_missing: bool | None
+
+
 class HistoryItem(BaseModel):
     """Uma linha de `mart_escola` (grão `co_entidade × nu_ano_censo`), sem `geom`."""
 
@@ -121,6 +145,10 @@ class History(BaseModel):
 
 
 class SchoolsResponse(PagedEnvelope[list[School]]):
+    pass
+
+
+class SchoolDetailResponse(Envelope[SchoolDetail]):
     pass
 
 
