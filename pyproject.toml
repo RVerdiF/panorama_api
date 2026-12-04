@@ -5,6 +5,16 @@ description = "API do Panorama Escola"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115",
+    # Teto obrigatório, com causa medida (t_7183cea7, incidente 2026-12-04):
+    # `opentelemetry-api==1.46.0` tornou `opentelemetry._logs.get_logger()`
+    # monádico, mas o FastAPI chama com 3 argumentos em
+    # `fastapi/telemetry/_asgi.py`. Não é erro de import: toda requisição
+    # responde 500, e a revisão sobe "saudável" no Cloud Run.
+    # Verificado: fastapi 0.165.1 + otel 1.45.3 passa; o mesmo fastapi com
+    # otel 1.46.0 falha. Por isso o teto é no otel, não no fastapi — assim,
+    # se um FastAPI futuro exigir otel>=1.46, a resolução falha no build
+    # (fail-fast) em vez de quebrar em runtime.
+    "opentelemetry-api<1.46",
     "uvicorn[standard]>=0.30",
     "pydantic>=2.9",
     "pydantic-settings>=2.4",
