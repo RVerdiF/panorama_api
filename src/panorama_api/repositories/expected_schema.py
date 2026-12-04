@@ -88,6 +88,19 @@ _DIM_ESCOLA: Final[dict[str, str]] = {
     **_OFERTA,
 }
 
+#: Flags de mudança de atributo entre anos consecutivos (`A5`, publicadas no
+#: `mvp-4`). Tri-estado no mart: `NULL` = sem baseline (primeiro ano da escola,
+#: início da série 2020 ou retorno após lacuna) **ou** oferta desconhecida em
+#: algum dos dois anos; `FALSE` = comparado e igual; `TRUE` = mudou.
+FLAGS_MUDANCA: Final[tuple[str, ...]] = (
+    "flg_nome_mudou",
+    "flg_mantenedora_mudou",
+    "flg_situacao_mudou",
+    "flg_categoria_mudou",
+    "flg_municipio_mudou",
+    "flg_oferta_mudou",
+)
+
 _MART_ESCOLA: Final[dict[str, str]] = {
     "nu_ano_censo": INTEGER,
     "co_entidade": STRING,
@@ -113,6 +126,7 @@ _MART_ESCOLA: Final[dict[str, str]] = {
     **_OFERTA,
     **_MATRICULA_ETAPAS,
     **_TX,
+    **{nome: BOOLEAN for nome in FLAGS_MUDANCA},
 }
 
 _MART_ESCOLA_INDICADORES: Final[dict[str, str]] = {

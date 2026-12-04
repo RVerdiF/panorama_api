@@ -351,6 +351,7 @@ class FakeRepository:
         meta_publicacao: dict[str, Any] | None = None,
         mantenedoras: list[dict[str, Any]] | None = None,
         locations: list[dict[str, Any]] | None = None,
+        evolution: list[dict[str, Any]] | None = None,
     ) -> None:
         self.schema = schema if schema is not None else full_schema()
         self.schools = schools or []
@@ -370,6 +371,8 @@ class FakeRepository:
         self.mantenedoras = mantenedoras or []
         #: Linhas de `dim_escola_geolocalizacao` (dimensão geo corrente).
         self.locations = locations or []
+        #: Linhas de `mart_escola` para `/evolution` (flags tri-estado).
+        self.evolution = evolution or []
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.errors: dict[str, Exception] = {}
 
@@ -468,6 +471,16 @@ class FakeRepository:
         rows = [r for r in self.indicators if r["co_entidade"] == kwargs["co_entidade"]]
         if kwargs.get("ano") is not None:
             rows = [r for r in rows if r["nu_ano_censo"] == kwargs["ano"]]
+        return sorted(rows, key=lambda r: r["nu_ano_censo"])
+
+    def get_school_evolution(self, **kwargs: Any) -> list[dict[str, Any]]:
+        """Espelha o SQL: filtra por `co_entidade` (e só MG) e ordena por ano."""
+        self._record("get_school_evolution", kwargs)
+        rows = [
+            r
+            for r in self.evolution
+            if r["co_entidade"] == kwargs["co_entidade"] and r.get("is_mg") is not False
+        ]
         return sorted(rows, key=lambda r: r["nu_ano_censo"])
 
     def get_school_competidores(self, **kwargs: Any) -> list[dict[str, Any]]:
