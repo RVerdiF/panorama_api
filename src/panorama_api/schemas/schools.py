@@ -156,6 +156,35 @@ class HistoryResponse(Envelope[History]):
     pass
 
 
+class EvolutionItem(BaseModel):
+    """Um ano da série de mudanças de atributo (`mart_escola`).
+
+    As 6 flags são **tri-estado** e `null` ≠ `false`: `null` = sem baseline
+    (primeiro ano da escola, início da série ou retorno após lacuna) ou oferta
+    desconhecida em algum dos dois anos; `false` = comparado e igual; `true` =
+    mudou. Nenhum campo recebe default `false`.
+    """
+
+    nu_ano_censo: int
+    flg_nome_mudou: bool | None
+    flg_mantenedora_mudou: bool | None
+    flg_situacao_mudou: bool | None
+    flg_categoria_mudou: bool | None
+    flg_municipio_mudou: bool | None
+    flg_oferta_mudou: bool | None
+
+
+class Evolution(BaseModel):
+    """Série de flags de mudança da escola, um item por ano do contrato."""
+
+    co_entidade: str
+    items: list[EvolutionItem] = Field(description="Ordenado por nu_ano_censo ASC.")
+
+
+class EvolutionResponse(Envelope[Evolution]):
+    pass
+
+
 class GeoPoint(BaseModel):
     """`geom` como GeoJSON Point — `coordinates` em `[longitude, latitude]`."""
 

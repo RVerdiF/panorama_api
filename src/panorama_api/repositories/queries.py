@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any, Callable, Final
 
 from panorama_api.core.texto import normalizar_busca
-from panorama_api.repositories.expected_schema import EXPECTED_COLUMNS
+from panorama_api.repositories.expected_schema import EXPECTED_COLUMNS, FLAGS_MUDANCA
 
 TableRef = Callable[[str], str]
 Params = list[tuple[str, str, Any]]
@@ -46,7 +46,12 @@ DIM_ESCOLA_SELECT: Final = _columns(
 DIM_ESCOLA_DETAIL_SELECT: Final = _columns(
     "dim_escola", exclude=frozenset({"no_escola_busca"})
 )
-MART_ESCOLA_SELECT: Final = _columns("mart_escola", exclude=frozenset({"is_mg"}))
+#: `/history` projeta o mart sem as flags de mudança (`A5`): elas têm rota
+#: própria (`/evolution`) com projeção dedicada e não ampliam o custo do
+#: histórico, que é um endpoint distinto.
+MART_ESCOLA_SELECT: Final = _columns(
+    "mart_escola", exclude=frozenset({"is_mg", *FLAGS_MUDANCA})
+)
 MART_ESCOLA_INDICADORES_SELECT: Final = _columns("mart_escola_indicadores")
 MART_COMPETIDORES_SELECT: Final = _columns("mart_competidores")
 MART_MERCADO_SELECT: Final = _columns("mart_mercado")
@@ -230,6 +235,34 @@ def school_history(
         "ORDER BY nu_ano_censo ASC"
     )
     return sql, params
+
+
+#: Projeção mínima do `/evolution` (`A5`, decisão D7): 9 colunas — identificação
+#: do ano, a contagem que gera o aviso de metodologia e as 6 flags de mudança.
+#: Reusar `MART_ESCOLA_SELECT` projetaria 60+ colunas e inflaria o custo por
+#: escola; a série desta rota não precisa de matrícula, rendimento nem geo.
+SCHOOL_EVOLUTION_SELECT: Final = (
+    "co_entidade, nu_ano_censo, n_etapas_metodologia_incomparavel, "
+    + ", ".join(FLAGS_MUDANCA)
+)
+
+
+def school_evolution(fq: TableRef, *, co_entidade: str) -> tuple[str, Params]:
+    """Série de flags de mudança de atributo da escola (`mart_escola`).
+
+    Nenhum `COALESCE`: as flags são tri-estado (`NULL` = sem baseline ou oferta
+    desconhecida; `FALSE` = igual; `TRUE` = mudou) e `NULL` precisa chegar ao
+    JSON como `null` — converter para `FALSE` afirmaria uma comparação que não
+    aconteceu. `is_mg` no filtro porque `mart_escola` cobre o Brasil: escola
+    fora de MG não tem série neste recorte (404).
+    """
+    sql = (
+        f"SELECT {SCHOOL_EVOLUTION_SELECT}\n"
+        f"FROM {fq('mart_escola')}\n"
+        "WHERE co_entidade = @co_entidade AND is_mg = TRUE\n"
+        "ORDER BY nu_ano_censo ASC"
+    )
+    return sql, [("co_entidade", "STRING", co_entidade)]
 
 
 def school_indicators(

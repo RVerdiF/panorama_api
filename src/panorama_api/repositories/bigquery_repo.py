@@ -180,6 +180,11 @@ class BigQueryServingRepository:
         sql, params = queries.school_indicators(self._fq, co_entidade=co_entidade, ano=ano)
         return self._run(sql, params, endpoint="school_indicators")
 
+    def get_school_evolution(self, *, co_entidade: str) -> list[dict[str, Any]]:
+        """Flags de mudança entre anos, projeção mínima (9 colunas, sem `JOIN`)."""
+        sql, params = queries.school_evolution(self._fq, co_entidade=co_entidade)
+        return self._run(sql, params, endpoint="school_evolution")
+
     def get_school_competidores(self, *, co_entidade: str) -> list[dict[str, Any]]:
         sql, params = queries.school_competidores(self._fq, co_entidade=co_entidade)
         return self._run(sql, params, endpoint="school_competidores")

@@ -17,6 +17,7 @@ from panorama_api.repositories.serving import ServingRepository
 from panorama_api.schemas.competitors import CompetitorsResponse
 from panorama_api.schemas.indicators import IndicatorsResponse
 from panorama_api.schemas.schools import (
+    EvolutionResponse,
     HistoryResponse,
     LocationResponse,
     SchoolDetailResponse,
@@ -39,6 +40,7 @@ SCHOOLS_PARAMS = frozenset(
     }
 )
 HISTORY_PARAMS = frozenset({"ano_inicio", "ano_fim"})
+EVOLUTION_PARAMS = frozenset()
 #: `GET /schools/{co_entidade}` não aceita query string (qualquer uma → 400).
 SCHOOL_DETAIL_PARAMS = frozenset()
 LOCATION_PARAMS = frozenset()
@@ -151,6 +153,35 @@ def school_history(
     return service.school_history(
         repository, settings, co_entidade=entidade, ano_inicio=inicio, ano_fim=fim
     )
+
+
+@router.get(
+    "/schools/{co_entidade}/evolution",
+    response_model=EvolutionResponse,
+    responses=PROBLEM_RESPONSES,
+    summary="Mudanças de atributo da escola entre anos (mart_escola)",
+    description=(
+        "Série das 6 flags de descontinuidade histórica (`flg_nome_mudou`, "
+        "`flg_mantenedora_mudou`, `flg_situacao_mudou`, `flg_categoria_mudou`, "
+        "`flg_municipio_mudou`, `flg_oferta_mudou`), uma linha por "
+        "`nu_ano_censo`, ordenada por ano ascendente. Sem parâmetros de query "
+        "(qualquer query string → 400) e sem paginação: a série é limitada "
+        "pelos anos do contrato. As flags são **tri-estado** — `null` ≠ `false`: "
+        "`null` = sem baseline (primeiro ano, início da série ou retorno após "
+        "lacuna) ou oferta desconhecida em algum dos dois anos; `false` = "
+        "comparado e igual; `true` = mudou. `flg_oferta_mudou` ignora PROF e EJA "
+        "na transição 2024→2025 (quebra metodológica INEP). Escola fora do "
+        "recorte MG → 404 `NAO_ENCONTRADO`; nunca 200 com lista vazia."
+    ),
+    dependencies=[Depends(unknown_params_guard(EVOLUTION_PARAMS))],
+)
+def school_evolution(
+    co_entidade: str,
+    repository: ServingRepository = Depends(get_repository),
+    settings: Settings = Depends(get_app_settings),
+) -> EvolutionResponse:
+    entidade = validation.co_entidade(co_entidade)
+    return service.school_evolution(repository, settings, co_entidade=entidade)
 
 
 @router.get(

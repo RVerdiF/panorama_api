@@ -25,6 +25,9 @@ from panorama_api.schemas.indicators import (
     IndicatorsResponse,
 )
 from panorama_api.schemas.schools import (
+    Evolution,
+    EvolutionItem,
+    EvolutionResponse,
     GeoPoint,
     History,
     HistoryItem,
@@ -43,6 +46,18 @@ TABELA_HISTORICO = "mart_escola"
 TABELA_INDICADORES = "mart_escola_indicadores"
 TABELA_COMPETIDORES = "mart_competidores"
 TABELA_GEOLOCALIZACAO = "dim_escola_geolocalizacao"
+TABELA_EVOLUCAO = "mart_escola"
+
+#: Definição obrigatória de `flg_oferta_mudou` (decisão D5 do card `A5`): a
+#: comparação de oferta ignora PROF e EJA na transição 2024→2025 (quebra
+#: metodológica do INEP), e as flags são tri-estado.
+DEFINICAO_FLG_OFERTA_MUDOU = (
+    "Compara a oferta de etapas entre anos consecutivos. Na transição "
+    "2024→2025 ignora PROF e EJA (quebra metodológica INEP). NULL = sem "
+    "baseline (primeiro ano, início da série ou retorno após lacuna) ou oferta "
+    "desconhecida em algum dos dois anos; false = comparado e igual; "
+    "true = mudou."
+)
 
 #: Descrição obrigatória da comparação servida por `/competitors` (card t_318e6f3e):
 #: a unidade de comparação é o município e o ano censitário.
@@ -265,6 +280,58 @@ def school_history(
         items=[_history_item(row) for row in rows],
     )
     return HistoryResponse(data=data, meta=meta)
+
+
+def _evolution_item(row: Mapping[str, Any]) -> EvolutionItem:
+    """Linha crua do mart → item; `None` continua `None` (nunca vira `False`)."""
+    return EvolutionItem(
+        nu_ano_censo=row["nu_ano_censo"],
+        flg_nome_mudou=row.get("flg_nome_mudou"),
+        flg_mantenedora_mudou=row.get("flg_mantenedora_mudou"),
+        flg_situacao_mudou=row.get("flg_situacao_mudou"),
+        flg_categoria_mudou=row.get("flg_categoria_mudou"),
+        flg_municipio_mudou=row.get("flg_municipio_mudou"),
+        flg_oferta_mudou=row.get("flg_oferta_mudou"),
+    )
+
+
+def school_evolution(
+    repository: ServingRepository,
+    settings: Settings,
+    *,
+    co_entidade: str,
+) -> EvolutionResponse:
+    """Mudanças de atributo da escola entre anos (`A5`).
+
+    As flags vêm prontas de `mart_escola` — a API não recalcula nada. Série
+    vazia **nunca** vira `200` com lista vazia: escola ausente do recorte MG é
+    404 de inexistente; escola presente em MG sem linha no mart recebe 404 com
+    o detalhe do recorte.
+    """
+    rows = repository.get_school_evolution(co_entidade=co_entidade)
+    if not rows:
+        if repository.school_exists(co_entidade):
+            raise not_found(
+                f"escola {co_entidade} não tem série de evolução no recorte MG "
+                "(mart_escola)"
+            )
+        raise not_found(f"escola {co_entidade} não encontrada no recorte MG")
+
+    mais_recente = rows[-1]  # ORDER BY nu_ano_censo ASC
+    meta = build_meta(
+        contract_version=settings.contract_version,
+        ano_referencia=mais_recente["nu_ano_censo"],
+        etapa="bas",
+        universo=UNIVERSO_ESCOLAS_MG,
+        tabela=TABELA_EVOLUCAO,
+        avisos=avisos_metodologia(rows),
+        definicoes={"flg_oferta_mudou": DEFINICAO_FLG_OFERTA_MUDOU},
+    )
+    data = Evolution(
+        co_entidade=mais_recente["co_entidade"],
+        items=[_evolution_item(row) for row in rows],
+    )
+    return EvolutionResponse(data=data, meta=meta)
 
 
 def _competicao_fields(row: Mapping[str, Any]) -> dict[str, Any]:

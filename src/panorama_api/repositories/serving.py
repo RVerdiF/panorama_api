@@ -51,6 +51,10 @@ class ServingRepository(Protocol):
         self, *, co_entidade: str, ano: int | None
     ) -> list[dict[str, Any]]: ...
 
+    def get_school_evolution(self, *, co_entidade: str) -> list[dict[str, Any]]:
+        """Série de flags de mudança de atributo (`mart_escola`, projeção mínima)."""
+        ...
+
     def get_school_competidores(self, *, co_entidade: str) -> list[dict[str, Any]]: ...
 
     def school_exists(self, co_entidade: str) -> bool:

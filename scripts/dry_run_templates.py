@@ -68,6 +68,28 @@ SCHOOL_DETAIL_GATILHO_REVISAO_BYTES = 192 * 1024 * 1024
 #: CNPJ raiz usado nas amostras de mantenedora (8 dígitos, zero à esquerda).
 SAMPLE_CNPJ_RAIZ = "00012345"
 
+#: Orçamento do `/schools/{co_entidade}/evolution` (`A5`, decisão D8): a série
+#: das 6 flags com projeção mínima (9 colunas) precisa caber em 32 MiB por
+#: escola. Baseline do mart: 16,9 MB. Reusar `MART_ESCOLA_SELECT` no histórico
+#: custa 123 MB e estouraria o teto.
+ORCAMENTO_EVOLUTION = ("school_evolution",)
+ORCAMENTO_EVOLUTION_MAX_BYTES = 33554432
+
+#: Orçamentos por conjunto de consultas medidas em `production_queries`.
+#: Cada entrada é `(consultas, teto em bytes, rótulo)`.
+ORCAMENTOS: tuple[tuple[tuple[str, ...], int, str], ...] = (
+    (
+        ORCAMENTO_LOCATION,
+        ORCAMENTO_LOCATION_MAX_BYTES,
+        "orçamento do /location",
+    ),
+    (
+        ORCAMENTO_EVOLUTION,
+        ORCAMENTO_EVOLUTION_MAX_BYTES,
+        "orçamento do /evolution",
+    ),
+)
+
 #: Escola usada nas amostras de escola/geolocalização (8 dígitos).
 SAMPLE_CO_ENTIDADE = "31000000"
 
@@ -100,6 +122,11 @@ def production_queries(project: str, dataset: str) -> dict[str, tuple[str, Param
             tabela, co_entidade=SAMPLE_CO_ENTIDADE
         ),
         "school_location": queries.school_location(
+            tabela, co_entidade=SAMPLE_CO_ENTIDADE
+        ),
+        # `/v1/schools/{co_entidade}/evolution` (A5): projeção mínima das 6
+        # flags de mudança. O teto de 32 MiB é checado depois da medição.
+        "school_evolution": queries.school_evolution(
             tabela, co_entidade=SAMPLE_CO_ENTIDADE
         ),
         "mantenedora": queries.dim_mantenedora(tabela, cnpj_raiz=SAMPLE_CNPJ_RAIZ),
@@ -205,20 +232,21 @@ def main() -> int:
             failures.append(f"{name}: {measured} bytes > teto {settings.max_bytes_billed}")
         print(f"{name:<22}{measured:>14}{measured / 1e6:>8.1f}  {status}")
 
-    #: Orçamento do `/location` (card `t_b721d810`): a soma das duas consultas.
-    if all(name in medidos_prod for name in ORCAMENTO_LOCATION):
-        total = sum(medidos_prod[name] for name in ORCAMENTO_LOCATION)
-        dentro = total <= ORCAMENTO_LOCATION_MAX_BYTES
+    #: Orçamentos por endpoint (ex.: `/location` = soma de duas consultas).
+    for consultas, teto, rotulo in ORCAMENTOS:
+        if not all(name in medidos_prod for name in consultas):
+            continue
+        total = sum(medidos_prod[name] for name in consultas)
+        dentro = total <= teto
         print()
         print(
-            f"soma {' + '.join(ORCAMENTO_LOCATION)} = {total} bytes "
-            f"({total / 1e6:.1f} MB) teto={ORCAMENTO_LOCATION_MAX_BYTES} bytes  "
+            f"{rotulo}: {' + '.join(consultas)} = {total} bytes "
+            f"({total / 1e6:.1f} MB) teto={teto} bytes  "
             f"{'ok' if dentro else 'ACIMA DO ORÇAMENTO'}"
         )
         if not dentro:
             failures.append(
-                f"{' + '.join(ORCAMENTO_LOCATION)}: {total} bytes > "
-                f"orçamento {ORCAMENTO_LOCATION_MAX_BYTES}"
+                f"{' + '.join(consultas)}: {total} bytes > orçamento {teto}"
             )
 
     #: Detalhe da escola (`t_eed1c14b`): teto do endpoint + gatilho de revisão.

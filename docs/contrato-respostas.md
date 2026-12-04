@@ -132,10 +132,16 @@ Duas coisas diferentes, com fontes diferentes:
   geolocalização, sempre a partir das tabelas do contrato (`fato_escola_ano`,
   `fato_escola_etapa_ano`, `mart_escola_indicadores` — inclusive
   `flg_entrou_mercado`).
-- As flags de mudança de atributo da escola (nome, mantenedora, situação,
-  categoria, oferta) vivem em `int_escola_historico`, que **não** faz parte do
-  contrato `mvp-3`: a v1 não as publica. Decisão registrada no card `t_1896a564`;
-  nada é inferido no lugar delas.
+- **Mudanças de atributo da escola.** `GET /v1/schools/{co_entidade}/evolution`
+  publica as 6 flags de descontinuidade histórica (`flg_nome_mudou`,
+  `flg_mantenedora_mudou`, `flg_situacao_mudou`, `flg_categoria_mudou`,
+  `flg_municipio_mudou`, `flg_oferta_mudou`) publicadas em `mart_escola` pelo
+  contrato `mvp-4`; a API não as deriva nem as infere. Tri-estado: `NULL` =
+  sem baseline (primeiro ano da escola, início da série ou retorno após lacuna)
+  **ou** oferta desconhecida em algum dos dois anos; `FALSE` = comparado e
+  igual; `TRUE` = mudou. `null` nunca é convertido em `false`. `flg_oferta_mudou`
+  ignora PROF e EJA na transição 2024→2025 (quebra metodológica INEP) e a
+  definição acompanha a resposta em `meta.definicoes`.
 - **`mart_mercado`**: `cobertura` é sempre presente e traz as 5 contagens
   `n_escolas_ativas`, `n_escolas_com_linha_matricula`,
   `n_escolas_mat_linha_missing`, `n_escolas_mat_valor_missing`,
