@@ -147,11 +147,19 @@ derivada de `__publish_pointer`; a API nunca lê o ponteiro cru). Sem parâmetro
   middleware respeita o veto e não a guarda no LRU).
 
 ### `GET /v1/schools`
-`q` (contém, case-insensitive, 3–100 chars), `co_entidade`, `co_municipio`,
+`q` (contém, insensível a caixa, acento e espaços repetidos, 3–100 chars),
+`co_entidade`, `co_municipio`,
 `tp_dependencia` (código INEP cru), `apenas_ativas` (bool, default `false`),
 `limit` (default 20, máx 100), `offset` (máx 1000). Ao menos um de
 `q`/`co_entidade`/`co_municipio` é obrigatório (senão 400).
 `co_entidade` sem linha → 404 (lookup por identidade); `q` sem resultado → `[]`.
+A busca usa `dim_escola.no_escola_busca` (forma normalizada de `no_entidade`
+publicada pelo serving): `upper` + sem acento + espaços colapsados. O termo
+digitado é normalizado pela **mesma** regra em Python
+(`core/texto.normalizar_busca`), cuja fonte canônica é o macro dbt
+`no_escola_busca` de `panorama_escola` — se o macro mudar, o espelho em
+`core/texto.py` e a tabela de casos-âncora em `tests/unit/test_texto.py` mudam
+junto.
 Ordenação: `no_entidade ASC NULLS LAST, co_entidade ASC` — implementada como
 `ORDER BY (no_entidade IS NULL), no_entidade, co_entidade` porque o BigQuery não
 garante `NULLS LAST` em todas as versões.
@@ -347,9 +355,13 @@ Raiz inexistente → 404; raiz existente sem linha no recorte → **200** com
 
 1. **Busca por nome com `STRPOS`, não `LIKE`.** O BigQuery Standard SQL não
    aceita a cláusula `ESCAPE` do `LIKE` (verificado por dry-run: `Syntax error:
-   Expected end of input but got keyword ESCAPE`). `STRPOS(LOWER(no_entidade),
-   @q) > 0` dá o mesmo "contém" case-insensitive tratando `%`/`_` como texto
-   literal, o que remove a necessidade de escaping.
+   Expected end of input but got keyword ESCAPE`). `STRPOS(no_escola_busca,
+   @q) > 0` mantém o "contém" e trata `%`/`_` como texto literal, o que remove
+   a necessidade de escaping. A coluna `no_escola_busca` já vem normalizada do
+   serving (macro dbt `no_escola_busca`: `upper` + sem acento + espaços
+   colapsados) e o termo é normalizado em Python pela mesma regra
+   (`core/texto.normalizar_busca`) — nenhum `LOWER`/`NORMALIZE` em SQL, para a
+   regra não existir em dois lugares (card `t_b69acec0`, M1).
 2. **`NULLS LAST` explícito.** A ordenação fixa é escrita como
    `(coluna IS NULL), coluna ...` para não depender de suporte a `NULLS LAST`.
 3. **`indicators` faz duas consultas allowlist** (`mart_escola_indicadores` e
@@ -425,6 +437,7 @@ Raiz inexistente → 404; raiz existente sem linha no recorte → **200** com
 | `share` (escola ou mantenedora) | 181,1 MB |
 | `school_detail` (`dim_escola`, 31 colunas) | **113 490 449 bytes** (113,5 MB) |
 | busca `q` / por `co_municipio` / por `co_entidade` (`dim_escola`) | 152,4 MB |
+| busca `q` (`STRPOS(no_escola_busca, @q)`, pós-M1 — card `t_b69acec0`) | **109,7 MB** (109 729 772 bytes; teto 268 435 456) |
 | `history` | 123,0 MB |
 | `concentracao` | 41,3 MB |
 | `mantenedora_share` (`ano` + `etapa`) | **25,2 MB** (25 185 335 bytes) |
@@ -449,13 +462,12 @@ BQ_LOCATION=us-central1 .venv/bin/python scripts/dry_run_templates.py
 O `share` da rede foi medido **sem** `co_municipio` (só `ano` + `etapa`), que é
 o caso mais largo da rota: 25,2 MB, bem abaixo do gatilho de revisão de 192 MB.
 
-O `school_detail` foi re-medido em 2026-12-04 (card `t_eed1c14b`): **113 490 449
-bytes** (113,5 MB), abaixo do teto de 256 MB e do gatilho de 192 MB. No mesmo
-dry-run, a projeção da lista (`school`/`schools` = `DIM_ESCOLA_SELECT`, 25
-colunas) mediu **101 612 985 bytes** (101,6 MB): a linha de 152,4 MB acima é a
-medição anterior da **mesma** projeção, e a tabela servida mudou de tamanho
-desde então — a projeção da lista não foi alterada neste card. As 6 colunas do
-detalhe custam, portanto, ~12 MB sobre a lista.
+O `school_detail` foi medido em 2026-12-04 (card `t_eed1c14b`): **113 490 449
+bytes** (113,5 MB), abaixo do teto de 256 MB e do gatilho de 192 MB. A projeção
+da lista (`DIM_ESCOLA_SELECT`, 25 colunas) não foi alterada neste card — a linha
+de 152,4 MB é a medição anterior dessa projeção e a de 109,7 MB é a da busca
+pós-M1 (`t_b69acec0`). As 6 colunas do detalhe são a diferença de projeção; o
+custo é cobrado pelas colunas lidas, não pelas linhas devolvidas.
 
 O `meta_publicacao` foi medido em 2026-12-01 (card `t_a47b53c7`) pelo mesmo
 `dry_run_templates.py`: `13.049.783` bytes, abaixo do teto de 256 MB. É a

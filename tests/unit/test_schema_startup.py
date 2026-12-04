@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from panorama_api.config import Settings
 from panorama_api.core.startup import SchemaValidationError, validate_schema
 from panorama_api.main import create_app
+from panorama_api.repositories.expected_schema import EXPECTED_COLUMNS
 from tests.unit.conftest import FakeRepository, full_schema
 
 
@@ -30,6 +31,20 @@ def test_coluna_ausente_derruba_o_startup(settings):
             pass
 
     assert "dim_escola.no_entidade: coluna ausente" in str(excinfo.value)
+
+
+def test_coluna_de_busca_ausente_derruba_o_startup(settings):
+    """Fail-closed do `no_escola_busca` (D6): sem a coluna, a busca quebraria."""
+    assert EXPECTED_COLUMNS["dim_escola"]["no_escola_busca"] == "STRING"
+
+    schema = _schema_sem("dim_escola", "no_escola_busca")
+    app = create_app(settings=settings, repository=FakeRepository(schema=schema))
+
+    with pytest.raises(SchemaValidationError) as excinfo:
+        with TestClient(app):
+            pass
+
+    assert "dim_escola.no_escola_busca: coluna ausente" in str(excinfo.value)
 
 
 def test_tipo_divergente_derruba_o_startup(settings):

@@ -69,10 +69,10 @@ _TX: Final[dict[str, str]] = {
 }
 
 _DIM_ESCOLA: Final[dict[str, str]] = {
-    # 31 colunas servidas por `dim_escola` (INFORMATION_SCHEMA de
-    # `panorama-escola-staging.panorama_serving`, 2026-12-04). A tabela publica
-    # ainda `no_escola_busca`, que a API não usa e por isso não é exigida no
-    # startup (coluna nova não derruba o boot).
+    # 32 colunas servidas por `dim_escola` (INFORMATION_SCHEMA de
+    # `panorama-escola-staging.panorama_serving`): as 31 de resposta
+    # (`t_eed1c14b`) mais `no_escola_busca`, coluna de filtro da busca
+    # (`t_b69acec0`) que não é campo de resposta.
     "co_entidade": STRING,
     "no_entidade": STRING,
     "sg_uf": STRING,
@@ -96,6 +96,10 @@ _DIM_ESCOLA: Final[dict[str, str]] = {
     "ano_primeiro_registro": INTEGER,
     "ano_ultimo_registro": INTEGER,
     **_OFERTA,
+    # Forma normalizada de `no_entidade` publicada pelo serving (contrato
+    # mvp-4, macro dbt `no_escola_busca`). Fail-closed: se o serving não a
+    # publicar, o startup falha em vez de a busca degradar silenciosamente.
+    "no_escola_busca": STRING,
 }
 
 _MART_ESCOLA: Final[dict[str, str]] = {

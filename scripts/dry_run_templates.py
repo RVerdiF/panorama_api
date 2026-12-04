@@ -112,6 +112,18 @@ def production_queries(project: str, dataset: str) -> dict[str, tuple[str, Param
             limit=50,
             offset=0,
         ),
+        # Busca livre de `/v1/schools` (M1, card t_b69acec0): mede a cláusula
+        # `STRPOS(no_escola_busca, @q)` com o teto de `BQ_MAX_BYTES_BILLED`.
+        "schools_busca": queries.search_schools(
+            tabela,
+            q="joao",
+            co_entidade=None,
+            co_municipio=None,
+            tp_dependencia=None,
+            apenas_ativas=False,
+            limit=20,
+            offset=0,
+        ),
     }
 
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Final
 
+from panorama_api.core.texto import normalizar_busca
 from panorama_api.repositories.expected_schema import EXPECTED_COLUMNS
 
 TableRef = Callable[[str], str]
@@ -34,10 +35,17 @@ DIM_ESCOLA_DETAIL_ONLY: Final = frozenset(
         "is_cnpj_mantenedora_missing",
     }
 )
-DIM_ESCOLA_SELECT: Final = _columns("dim_escola", exclude=DIM_ESCOLA_DETAIL_ONLY)
-#: Projeção do detalhe (`GET /v1/schools/{co_entidade}`): as 31 colunas servidas.
-DIM_ESCOLA_DETAIL_SELECT: Final = _columns("dim_escola")
-
+#: `no_escola_busca` é coluna de filtro, não campo de resposta: fica fora das
+#: duas projeções (a busca custa o mesmo com ou sem ela no `SELECT` — o `WHERE`
+#: já obriga a ler a coluna; ver `dry_run_templates.py`, `t_b69acec0`).
+DIM_ESCOLA_SELECT: Final = _columns(
+    "dim_escola", exclude=DIM_ESCOLA_DETAIL_ONLY | {"no_escola_busca"}
+)
+#: Projeção do detalhe (`GET /v1/schools/{co_entidade}`): as 31 colunas
+#: publicadas que são campo de resposta (`no_escola_busca` é filtro).
+DIM_ESCOLA_DETAIL_SELECT: Final = _columns(
+    "dim_escola", exclude=frozenset({"no_escola_busca"})
+)
 MART_ESCOLA_SELECT: Final = _columns("mart_escola", exclude=frozenset({"is_mg"}))
 MART_ESCOLA_INDICADORES_SELECT: Final = _columns("mart_escola_indicadores")
 MART_COMPETIDORES_SELECT: Final = _columns("mart_competidores")
@@ -73,8 +81,12 @@ def search_schools(
         # BigQuery Standard SQL não aceita a cláusula ESCAPE do LIKE; `STRPOS`
         # faz busca literal de substring ("contém") sem curingas — `%` e `_` do
         # termo são tratados como texto, não como wildcard.
-        clauses.append("STRPOS(LOWER(no_entidade), @q) > 0")
-        params.append(("q", "STRING", q.lower()))
+        # A coluna `no_escola_busca` já vem normalizada do serving (macro
+        # `no_escola_busca` do dbt: upper + sem acento + espaços colapsados);
+        # o termo é normalizado em Python pela mesma regra (`core/texto.py`),
+        # por isso nada de `LOWER`/`NORMALIZE` no SQL.
+        clauses.append("STRPOS(no_escola_busca, @q) > 0")
+        params.append(("q", "STRING", normalizar_busca(q)))
     if co_entidade is not None:
         clauses.append("co_entidade = @co_entidade")
         params.append(("co_entidade", "STRING", co_entidade))
