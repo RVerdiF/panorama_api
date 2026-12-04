@@ -30,6 +30,26 @@ def test_busca_por_nome_devolve_envelope_completo(client, repository):
     assert body["data"][0]["co_entidade"] == "31000001"
 
 
+def test_busca_por_nome_sem_acento_encontra_nome_acentuado(client, repository):
+    """`q=joao` casa `JOÃO ...` via `dim_escola.no_escola_busca` (M1)."""
+    repository.schools = [
+        school_row(
+            co_entidade="31000002",
+            no_entidade="EMEF JOÃO BATISTA",
+            no_escola_busca="EMEF JOAO BATISTA",
+        )
+    ]
+
+    body = client.get("/v1/schools", params={"q": "joao"}).json()
+
+    assert [item["co_entidade"] for item in body["data"]] == ["31000002"]
+    assert body["data"][0]["no_entidade"] == "EMEF JOÃO BATISTA"
+    # A normalização é do construtor da SQL (`queries.search_schools`); aqui o
+    # termo chega já validado, na forma digitada.
+    enviados = [kw for name, kw in repository.calls if name == "search_schools"]
+    assert enviados[-1]["q"] == "joao"
+
+
 def test_pagina_tem_has_more_e_nao_tem_total(client, repository):
     repository.schools = [school_row(co_entidade=f"3100000{i}") for i in range(3)]
 

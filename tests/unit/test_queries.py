@@ -25,11 +25,67 @@ def test_busca_parametriza_o_termo_e_trata_curinga_como_texto():
     )
 
     valor = next(value for name, _, value in params if name == "q")
-    # STRPOS: substring literal — `%` e `_` não são wildcard
-    assert valor == "50%_a\\b"
-    assert "STRPOS(LOWER(no_entidade), @q) > 0" in sql
+    # STRPOS: substring literal — `%` e `_` não são wildcard; o termo é
+    # normalizado (upper) pela regra do macro dbt `no_escola_busca`.
+    assert valor == "50%_A\\B"
+    assert "STRPOS(no_escola_busca, @q) > 0" in sql
     assert "LIKE" not in sql
     assert "50%" not in sql
+
+
+def test_busca_normaliza_termo_com_acento_antes_do_parametro():
+    sql, params = queries.search_schools(
+        _fq,
+        q="  João  ",
+        co_entidade=None,
+        co_municipio=None,
+        tp_dependencia=None,
+        apenas_ativas=False,
+        limit=20,
+        offset=0,
+    )
+
+    assert params == [("q", "STRING", "JOAO")]
+    # Nada de LOWER/NORMALIZE no SQL: a coluna já vem normalizada do serving.
+    assert "LOWER(" not in sql
+    assert "NORMALIZE" not in sql
+    assert "STRPOS(no_escola_busca, @q) > 0" in sql
+
+
+def test_busca_nao_usa_no_entidade_na_clausula():
+    sql, _ = queries.search_schools(
+        _fq,
+        q="joao",
+        co_entidade=None,
+        co_municipio=None,
+        tp_dependencia=None,
+        apenas_ativas=False,
+        limit=20,
+        offset=0,
+    )
+
+    where = sql.split("WHERE", 1)[1].split("ORDER BY", 1)[0]
+    assert "no_entidade" not in where
+    # `no_entidade` continua na projeção (campo de resposta) e na ordenação.
+    assert "no_entidade" in sql.split("FROM", 1)[0]
+    assert "ORDER BY (no_entidade IS NULL), no_entidade, co_entidade" in sql
+
+
+def test_busca_nao_projeta_a_coluna_de_filtro():
+    sql, _ = queries.search_schools(
+        _fq,
+        q="joao",
+        co_entidade=None,
+        co_municipio=None,
+        tp_dependencia=None,
+        apenas_ativas=False,
+        limit=20,
+        offset=0,
+    )
+
+    select = sql.split("SELECT", 1)[1].split("FROM", 1)[0]
+    assert "no_escola_busca" not in select
+    assert "no_escola_busca" in sql.split("WHERE", 1)[1]
 
 
 def test_busca_nao_interpola_valor_do_cliente():
