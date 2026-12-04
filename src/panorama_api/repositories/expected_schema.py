@@ -86,6 +86,10 @@ _DIM_ESCOLA: Final[dict[str, str]] = {
     "ano_primeiro_registro": INTEGER,
     "ano_ultimo_registro": INTEGER,
     **_OFERTA,
+    # Forma normalizada de `no_entidade` publicada pelo serving (contrato
+    # mvp-4, macro dbt `no_escola_busca`). Fail-closed: se o serving não a
+    # publicar, o startup falha em vez de a busca degradar silenciosamente.
+    "no_escola_busca": STRING,
 }
 
 _MART_ESCOLA: Final[dict[str, str]] = {
