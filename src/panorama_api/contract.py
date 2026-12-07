@@ -12,7 +12,7 @@ corresponde ao contrato é a validação de schema do startup
 
 from __future__ import annotations
 
-from typing import Final, Literal
+from typing import Final, Literal, Mapping
 
 CONTRACT: Final = "serving-marts"
 CONTRACT_VERSION_DEFAULT: Final = "mvp-5"
@@ -78,3 +78,32 @@ DEFINICAO_RETENCAO: Final = (
     "Proxy de retenção líquida (saldo de série): mat_t / mat_{t-1} × 100. "
     "Não é taxa de evasão."
 )
+
+#: Notas metodológicas estáticas das 41 colunas de eficiência publicadas no
+#: serving (`mvp-5`). Vão em `meta.definicoes` — nota estática **não** é aviso
+#: (`meta.avisos` só recebe código de condição dinâmica).
+#:
+#: Cópia literal de `publish/marts_contract.json` → `notas_metodologicas` de
+#: `panorama_escola`. O texto é contrato: qualquer edição precisa acontecer no
+#: repo de dados primeiro, e `tests/unit/test_notas_eficiencia.py` guarda a
+#: igualdade exata.
+NOTAS_EFICIENCIA: Final[Mapping[str, str]] = {
+    "eficiencia_vinculo": (
+        "Alunos por docente conta cada docente uma vez em cada escola em que leciona "
+        "(vínculo). Em agregados, o mesmo professor pode ser contado em mais de uma "
+        "escola (no Brasil 2025, ~1,24 vínculo por docente)."
+    ),
+    "eficiencia_etapa_aproximacao": (
+        "Por etapa é aproximação: o docente que leciona em várias etapas é contado em "
+        "cada uma."
+    ),
+    "eficiencia_sem_carga_horaria": (
+        "Não considera carga horária. Mede intensidade de pessoal, não qualidade."
+    ),
+    "indicadores_oficiais_inep": (
+        "ATU/HAD/DSU: valor oficial INEP (Indicadores Educacionais), sem recálculo — "
+        "https://www.gov.br/inep/pt-br/acesso-a-informacao/dados-abertos/"
+        "indicadores-educacionais. HAD: a coleta de horário passou a ser por turma em "
+        "2025 (Resumo Técnico 2025)."
+    ),
+}
