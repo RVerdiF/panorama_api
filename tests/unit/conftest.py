@@ -361,6 +361,8 @@ class FakeRepository:
         mantenedoras: list[dict[str, Any]] | None = None,
         locations: list[dict[str, Any]] | None = None,
         evolution: list[dict[str, Any]] | None = None,
+        contexto: list[dict[str, Any]] | None = None,
+        razao_educacao: list[dict[str, Any]] | None = None,
     ) -> None:
         self.schema = schema if schema is not None else full_schema()
         self.schools = schools or []
@@ -382,6 +384,10 @@ class FakeRepository:
         self.locations = locations or []
         #: Linhas de `mart_escola` para `/evolution` (flags tri-estado).
         self.evolution = evolution or []
+        #: Linhas de `mart_contexto_municipio` (contexto populacional/renda).
+        self.contexto = contexto or []
+        #: Linhas de `dim_razao_educacao` (classes de renda da POF).
+        self.razao_educacao = razao_educacao or []
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.errors: dict[str, Exception] = {}
 
@@ -535,6 +541,17 @@ class FakeRepository:
             if row["co_municipio"] == co_municipio:
                 return row
         return None
+
+    def get_contexto_municipio(self, co_municipio: str) -> dict[str, Any] | None:
+        self._record("get_contexto_municipio", {"co_municipio": co_municipio})
+        for row in self.contexto:
+            if row["co_municipio"] == co_municipio:
+                return row
+        return None
+
+    def get_razao_educacao(self, *, edicao: str | None) -> list[dict[str, Any]]:
+        self._record("get_razao_educacao", {"edicao": edicao})
+        return [r for r in self.razao_educacao if edicao is None or r["edicao"] == edicao]
 
     def get_market(self, **kwargs: Any) -> list[dict[str, Any]]:
         self._record("get_market", kwargs)

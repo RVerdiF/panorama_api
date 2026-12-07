@@ -21,6 +21,13 @@ CONTRACT_VERSION_DEFAULT: Final = "mvp-3"
 FONTE_ORGAO: Final = "INEP"
 FONTE_BASE: Final = "Censo Escolar"
 
+#: `fonte` dos marts de contexto (`serving-marts/mvp-5`): população e renda vêm
+#: do IBGE, não do Censo Escolar. `FONTE_ORGAO`/`FONTE_BASE` continuam sendo o
+#: default de `build_meta` enquanto nenhum consumidor real declara o mvp-5.
+FONTE_ORGAO_IBGE: Final = "IBGE"
+FONTE_BASE_CENSO_DEMOGRAFICO_2022: Final = "Censo Demográfico 2022"
+FONTE_BASE_POF: Final = "POF"
+
 Etapa = Literal[
     "bas",
     "creche",
@@ -54,6 +61,10 @@ ENTIDADES_TIPO: Final[tuple[EntidadeTipo, ...]] = ("escola", "mantenedora")
 
 #: `meta.universo` (2b R1 + extensão para `dim_escola`, que inclui inativas).
 UNIVERSO_ESCOLAS_MG: Final = "escolas_mg"
+#: `meta.universo` de `mart_contexto_municipio` (todos os municípios de MG) e de
+#: `dim_razao_educacao` (classes de renda da POF, recorte Brasil).
+UNIVERSO_MUNICIPIOS_MG: Final = "municipios_mg"
+UNIVERSO_POF_BRASIL: Final = "pof_brasil"
 UNIVERSO_PRIVADAS_ATIVAS_MG: Final = "privadas_ativas_mg"
 UNIVERSO_ESCOLAS_ATIVAS_MG: Final = "escolas_ativas_mg"
 #: `meta.universo` do `GET /v1/meta`: a resposta não é recorte de escolas, ela

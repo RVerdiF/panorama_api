@@ -67,6 +67,14 @@ class ServingRepository(Protocol):
 
     def get_municipio(self, co_municipio: str) -> dict[str, Any] | None: ...
 
+    def get_contexto_municipio(self, co_municipio: str) -> dict[str, Any] | None:
+        """Linha de `mart_contexto_municipio` (29 colunas); `None` quando ausente."""
+        ...
+
+    def get_razao_educacao(self, *, edicao: str | None) -> list[dict[str, Any]]:
+        """Linhas de `dim_razao_educacao` (31 colunas), opcionalmente por edição."""
+        ...
+
     def get_market(
         self, *, co_municipio: str, ano: int, etapa: str | None
     ) -> list[dict[str, Any]]: ...
