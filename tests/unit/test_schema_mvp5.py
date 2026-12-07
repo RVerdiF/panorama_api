@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from panorama_api.config import Settings
 from panorama_api.contract import (
     CONTRACT_VERSION_DEFAULT,
     FONTE_BASE,
@@ -36,6 +37,20 @@ def test_versao_declarada_acompanha_o_contrato_publicado():
     """Com o primeiro consumidor do mvp-5 na main, código e deploy anunciam a versão."""
     assert CONTRACT_VERSION_DEFAULT == "mvp-5"
     assert "value: mvp-5" in SERVICE_YAML.read_text(encoding="utf-8")
+
+
+def test_default_de_settings_acompanha_a_versao_declarada(monkeypatch):
+    """Sem `API_CONTRACT_VERSION` no ambiente, `Settings` usa a constante.
+
+    Critério de aceite 1 do card `t_51b49fa2`: o default de
+    `Settings.contract_version` não pode divergir de `CONTRACT_VERSION_DEFAULT`.
+    Um literal solto em `config.py` passaria despercebido e o `/health`
+    anunciaria uma versão que o código não declara.
+    """
+    monkeypatch.delenv("API_CONTRACT_VERSION", raising=False)
+    settings = Settings(_env_file=None)
+
+    assert settings.contract_version == CONTRACT_VERSION_DEFAULT == "mvp-5"
 
 
 def test_constantes_de_fonte_e_universo_do_mvp5():
