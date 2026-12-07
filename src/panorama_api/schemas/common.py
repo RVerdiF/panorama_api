@@ -137,3 +137,20 @@ def avisos_metodologia(rows: Sequence[Mapping[str, Any]], campo: str = "n_etapas
             if aviso not in avisos:
                 avisos.append(aviso)
     return avisos
+
+
+def aviso_sigilo_agregado(
+    rows: Sequence[Mapping[str, Any]], campo: str = "is_sigilo_agregado"
+) -> list[str]:
+    """`["SIGILO_AGREGADO"]` quando **alguma** linha é sigilosa; senão `[]`.
+
+    O sigilo é propriedade de cada célula publicada; num agregado basta uma
+    célula sigilosa para o recorte inteiro não ser publicável sem aviso. Os
+    demais estados (`False`, `None`, campo ausente, sem linhas) não geram
+    aviso — é o mesmo critério de `avisos_metodologia`: código só nasce de
+    condição observada, nunca de "não sei".
+    """
+    for row in rows:
+        if row.get(campo) is True:
+            return ["SIGILO_AGREGADO"]
+    return []
