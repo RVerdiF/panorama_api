@@ -302,6 +302,54 @@ def municipio_row(**overrides: Any) -> dict[str, Any]:
     return row
 
 
+def contexto_row(**overrides: Any) -> dict[str, Any]:
+    """Linha de `mart_contexto_municipio` (Censo 2022 + Estimativas) de BH.
+
+    `pop_5_14` é derivada na mart (`pop_5_9 + pop_10_14`); os demais são valores
+    publicados. Overrides com `None` provam que NULL continua NULL (nunca 0).
+    """
+    row = null_row(
+        "mart_contexto_municipio",
+        co_municipio="3106200",
+        nu_ano_referencia=2022,
+        pop_total=2315560,
+        pop_0_4=140000,
+        pop_5_9=170000,
+        pop_10_14=200000,
+        pop_15_19=190000,
+        pop_20_24=200000,
+        pop_25_29=210000,
+        pop_30_39=380000,
+        pop_40_49=330000,
+        pop_50_59=250000,
+        pop_60_69=160000,
+        pop_70_mais=105560,
+        pop_5_14=370000,
+        qt_responsaveis_dpp=900000,
+        renda_responsavel_media=3500.0,
+        renda_responsavel_mediana=2500.0,
+        pop_estimada=2420000,
+        nu_ano_estimativa=2026,
+        fonte_edicao_demografia="2022",
+        fonte_arquivo_demografia="Censo2022_Demografia.xlsx",
+        sha256_insumo_demografia=(
+            "b9aa8dbd44a2c15c91a0bcb3f4b2b4638a8813c84d57f277b57735ae4e44d4e3"
+        ),
+        fonte_edicao_renda="2022",
+        fonte_arquivo_renda="Censo2022_Renda_Responsavel.xlsx",
+        sha256_insumo_renda=(
+            "39f802a93ee87d6a9d323c082484d87df260c18d739cfcc227efbc9edc3ffb93"
+        ),
+        fonte_edicao_pop="2026",
+        fonte_arquivo_pop="Estimativas_POP2026.xlsx",
+        sha256_insumo_pop=(
+            "de70fa60cac227cbc13270a26ccde291af94df086959f0958122aedf154d90b5"
+        ),
+    )
+    row.update(overrides)
+    return row
+
+
 def full_schema() -> dict[str, dict[str, str]]:
     return {table: dict(columns) for table, columns in EXPECTED_COLUMNS.items()}
 

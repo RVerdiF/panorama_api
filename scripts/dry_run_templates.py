@@ -75,6 +75,12 @@ SAMPLE_CNPJ_RAIZ = "00012345"
 ORCAMENTO_EVOLUTION = ("school_evolution",)
 ORCAMENTO_EVOLUTION_MAX_BYTES = 33554432
 
+#: Orçamento do `/municipios/{co_municipio}/contexto` (`t_d070bbf0`): a linha de
+#: `mart_contexto_municipio` (29 colunas, 1 linha por município) precisa caber em
+#: 2 MiB. Baseline do planejamento (2026-12-06): 529 750 bytes (0,5 MB).
+ORCAMENTO_CONTEXTO = ("contexto_municipio",)
+ORCAMENTO_CONTEXTO_MAX_BYTES = 2097152
+
 #: Orçamentos por conjunto de consultas medidas em `production_queries`.
 #: Cada entrada é `(consultas, teto em bytes, rótulo)`.
 ORCAMENTOS: tuple[tuple[tuple[str, ...], int, str], ...] = (
@@ -88,10 +94,17 @@ ORCAMENTOS: tuple[tuple[tuple[str, ...], int, str], ...] = (
         ORCAMENTO_EVOLUTION_MAX_BYTES,
         "orçamento do /evolution",
     ),
+    (
+        ORCAMENTO_CONTEXTO,
+        ORCAMENTO_CONTEXTO_MAX_BYTES,
+        "orçamento do /contexto",
+    ),
 )
 
 #: Escola usada nas amostras de escola/geolocalização (8 dígitos).
 SAMPLE_CO_ENTIDADE = "31000000"
+#: Município usado nas amostras de mercado/contexto (7 dígitos, MG).
+SAMPLE_CO_MUNICIPIO = "3106200"
 
 
 def production_queries(project: str, dataset: str) -> dict[str, tuple[str, Params]]:
@@ -128,6 +141,11 @@ def production_queries(project: str, dataset: str) -> dict[str, tuple[str, Param
         # flags de mudança. O teto de 32 MiB é checado depois da medição.
         "school_evolution": queries.school_evolution(
             tabela, co_entidade=SAMPLE_CO_ENTIDADE
+        ),
+        # `/v1/municipios/{co_municipio}/contexto` (card `t_d070bbf0`): uma linha
+        # de `mart_contexto_municipio` (29 colunas), orçamento de 2 MiB.
+        "contexto_municipio": queries.contexto_municipio(
+            tabela, co_municipio=SAMPLE_CO_MUNICIPIO
         ),
         "mantenedora": queries.dim_mantenedora(tabela, cnpj_raiz=SAMPLE_CNPJ_RAIZ),
         "mantenedora_share": queries.mantenedora_share(

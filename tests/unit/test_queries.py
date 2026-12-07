@@ -389,3 +389,22 @@ def test_geolocalizacao_seleciona_11_colunas_e_nenhum_coalesce():
     assert "COALESCE" not in sql.upper()
     assert "JOIN" not in sql.upper()
     assert params == [("co_entidade", "STRING", "31000001")]
+
+
+def test_contexto_municipio_pega_a_linha_mais_recente_sem_agregar():
+    """`t_d070bbf0`: grão município × ano — `ORDER BY DESC LIMIT 1`, sem SUM."""
+    sql, params = queries.contexto_municipio(_fq, co_municipio="3106200")
+
+    assert params == [("co_municipio", "STRING", "3106200")]
+    assert "FROM `panorama-escola-staging.panorama_serving.mart_contexto_municipio`" in sql
+    assert "WHERE co_municipio = @co_municipio" in sql
+    assert "ORDER BY nu_ano_referencia DESC" in sql
+    assert "LIMIT 1" in sql
+    assert "3106200" not in sql  # valor do cliente só como parâmetro
+    for termo in ("SUM(", "GROUP BY", "COALESCE"):
+        assert termo not in sql.upper()
+
+    projetadas = (
+        sql.split("FROM", 1)[0].strip().removeprefix("SELECT ").split(", ")
+    )
+    assert projetadas == list(EXPECTED_COLUMNS["mart_contexto_municipio"])
