@@ -526,7 +526,7 @@ mart_contexto_municipio}` e `definicoes` com as 5 chaves semânticas (`pop_5_14`
 | `meta_publicacao` (snapshot de `/v1/meta`) | 13.049.783 bytes (13,0 MB) |
 | `mantenedora` (lookup em `dim_mantenedora`) | **8,8 MB** (8 827 382 bytes) |
 | `municipio` | 1,2 MB |
-| `contexto_municipio` (`mart_contexto_municipio`, 29 colunas) | **529 750 bytes** (0,5 MB; alvo ≤ 2 MiB) — baseline do planejamento de 2026-12-06, a remedir com `scripts/dry_run_templates.py` (`t_d070bbf0`) |
+| `contexto_municipio` (`mart_contexto_municipio`, 29 colunas) | **529 750 bytes** (0,5 MB; alvo ≤ 2 MiB) — baseline do planejamento (529 750 B, 2026-12-06) confirmado pelo `--dry_run` de 2026-12-07 (`t_d070bbf0`) |
 | `school_location` (`dim_escola_geolocalizacao`, 11 colunas) | **1 850 903 bytes** (1,9 MB) |
 | `school_exists` (`mart_escola`, projeção mínima) | **13 919 749 bytes** (13,9 MB) |
 
