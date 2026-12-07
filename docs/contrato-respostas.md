@@ -1,4 +1,4 @@
-# Regras comuns de resposta — contrato `serving-marts` / `mvp-3`
+# Regras comuns de resposta — contrato `serving-marts` / `mvp-5`
 
 Regras que valem para **toda** resposta de dados da API. O detalhe por endpoint e
 as decisões de implementação estão em `docs/api-v1.md`; o escopo que ficou fora da
@@ -24,7 +24,7 @@ zeros (ver R5).
 
 | campo `meta` | origem real | regra |
 |---|---|---|
-| `contract` / `contract_version` | `panorama_escola/publish/marts_contract.json` → `serving-marts` / `mvp-3` | par declarado fixado em um único ponto do código (`src/panorama_api/contract.py`), sobrescrevível por `API_CONTRACT_VERSION` no manifesto. A versão declarada **não** é a verdade de runtime: quem prova que o dataset corresponde é a validação de schema do startup (`expected_schema.py` + `core/startup.py`). O que está publicado de fato (run, geração, anos) vem de `meta_publicacao` (`GET /v1/meta`) |
+| `contract` / `contract_version` | `panorama_escola/publish/marts_contract.json` → `serving-marts` / `mvp-5` | par declarado fixado em um único ponto do código (`src/panorama_api/contract.py`), sobrescrevível por `API_CONTRACT_VERSION` no manifesto. A versão declarada **não** é a verdade de runtime: quem prova que o dataset corresponde é a validação de schema do startup (`expected_schema.py` + `core/startup.py`). O que está publicado de fato (run, geração, anos) vem de `meta_publicacao` (`GET /v1/meta`) |
 | `ano_referencia` | `nu_ano_censo` (not_null em todos os marts) | ano efetivamente servido; `null` quando a resposta não tem recorte de ano (ex.: dimensão corrente, `/v1/meta`) |
 | `etapa` | `etapa` | enum `bas`, `creche`, `pre`, `fund_ai`, `fund_af`, `med`, `prof`, `eja`, `esp`. `bas` é o total oficial (`qt_mat_bas`) — **nunca** somar subetapas para obtê-lo. `null` quando a resposta cobre as 9 etapas |
 | `universo` | recorte populacional do endpoint | `escolas_ativas_mg` (mercado, share, share de mantenedora), `privadas_ativas_mg` (indicadores, competidores), `escolas_mg` (`dim_escola`/`mart_escola`/`dim_mantenedora`, que incluem escolas inativas e redes sem escola ativa), `publicacao` (só `/v1/meta`, que descreve a publicação) |
@@ -48,7 +48,7 @@ recorte nacional. `escolas_mg` é um valor adicional ao plano 2b, necessário po
 - `no_grupo` é **rótulo estável do censo** (`'Rede CNPJ <raiz>'`), não razão
   social nem nome fantasia do grupo econômico. A definição vai em
   `meta.definicoes.no_grupo`; razão social exigiria enriquecimento da Receita
-  Federal, que o `mvp-3` não tem.
+  Federal, que o contrato não tem.
 - `GET /v1/mantenedoras/{cnpj_raiz}/share` usa
   `mart_market_share.entidade_tipo = 'mantenedora'` **fixo no SQL** (não é
   parâmetro de query) e expõe isso em `meta.definicoes.entidade_tipo`.
@@ -59,7 +59,7 @@ Duas coisas diferentes, com fontes diferentes:
 
 | pergunta | fonte | onde aparece |
 |---|---|---|
-| "qual versão do contrato a API **declara** servir?" | `contract.py` (`mvp-3`) / `API_CONTRACT_VERSION` | `meta.contract_version`, `/health.contract` |
+| "qual versão do contrato a API **declara** servir?" | `contract.py` (`mvp-5`) / `API_CONTRACT_VERSION` | `meta.contract_version`, `/health.contract` |
 | "o dataset corresponde mesmo a esse contrato?" | validação de schema do startup (`INFORMATION_SCHEMA`) | derruba o boot se divergir |
 | "o que está **publicado** agora (run, geração, anos)?" | view `meta_publicacao` (1 linha, derivada de `__publish_pointer`) | `GET /v1/meta`; `generation`/`active_run_id` em `/health` |
 
@@ -222,7 +222,7 @@ Escola com matrícula suprimida e oferta desconhecida:
   },
   "meta": {
     "contract": "serving-marts",
-    "contract_version": "mvp-3",
+    "contract_version": "mvp-5",
     "ano_referencia": "<ano>",
     "etapa": "bas",
     "universo": "escolas_mg",
@@ -246,7 +246,7 @@ Mercado municipal com denominador ausente:
   },
   "meta": {
     "contract": "serving-marts",
-    "contract_version": "mvp-3",
+    "contract_version": "mvp-5",
     "ano_referencia": "<ano>",
     "etapa": "med",
     "universo": "escolas_ativas_mg",

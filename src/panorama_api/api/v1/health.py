@@ -1,7 +1,7 @@
 """`GET /health` — liveness, sem consulta analítica (não toca no BigQuery).
 
 `contract` continua nomeando o par declarado (`serving-marts/<versão>`), agora
-`mvp-3` (decisão D1). `generation`/`active_run_id` são o que está **publicado**
+`mvp-5` (decisão D1). `generation`/`active_run_id` são o que está **publicado**
 segundo o snapshot em memória de `meta_publicacao`: `null` enquanto nenhum
 snapshot existir. O handler **nunca** dispara a leitura (usa `peek()`), então
 `/health` responde `200` mesmo com o BigQuery fora — a idade do snapshot é

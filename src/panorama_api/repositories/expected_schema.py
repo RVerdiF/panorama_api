@@ -1,4 +1,4 @@
-"""Colunas e tipos esperados nas views do contrato mvp-3 (evidência: BQ `tables.get`).
+"""Colunas e tipos esperados nas views do contrato mvp-5 (evidência: BQ `tables.get`).
 
 Validação de startup: nome + tipo das colunas usadas pela API. Falha fechada —
 o app não sobe se a view mudar de forma que a consulta deixe de ser correta.

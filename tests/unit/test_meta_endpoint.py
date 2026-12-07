@@ -79,7 +79,7 @@ def test_meta_declara_contrato_mvp_3_e_origem_publicacao():
         meta = cliente.get("/v1/meta").json()["meta"]
 
     assert meta["contract"] == "serving-marts"
-    assert meta["contract_version"] == "mvp-3"
+    assert meta["contract_version"] == "mvp-5"
     assert meta["universo"] == "publicacao"
     assert meta["ano_referencia"] == 2025
     assert meta["etapa"] is None

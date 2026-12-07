@@ -47,7 +47,7 @@ def test_comparacao_municipal_no_ano_mais_recente(client, repository):
     assert body["data"]["co_municipio"] == "3106200"
     meta = body["meta"]
     assert meta["contract"] == "serving-marts"
-    assert meta["contract_version"] == "mvp-3"
+    assert meta["contract_version"] == "mvp-5"
     assert meta["ano_referencia"] == 2025
     assert meta["etapa"] == "bas"
     assert meta["universo"] == "privadas_ativas_mg"

@@ -2,7 +2,7 @@
 
 Cobre o que o card fixa: schema esperado das duas tabelas novas (contagem e
 tipos sensíveis), `build_meta` com órgão/base parametrizados e a garantia de
-que a versão **declarada** não sobe antes do card de bump (`t_51b49fa2`).
+que a versão **declarada** acompanha o contrato publicado (`t_51b49fa2`).
 """
 
 from __future__ import annotations
@@ -32,10 +32,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SERVICE_YAML = REPO_ROOT / "infra" / "cloud-run" / "service.yaml"
 
 
-def test_versao_declarada_nao_sobe_antes_do_card_de_bump():
-    """Sem consumidor real do mvp-5, nem o código nem o deploy anunciam a versão."""
-    assert CONTRACT_VERSION_DEFAULT == "mvp-3"
-    assert "value: mvp-4" in SERVICE_YAML.read_text(encoding="utf-8")
+def test_versao_declarada_acompanha_o_contrato_publicado():
+    """Com o primeiro consumidor do mvp-5 na main, código e deploy anunciam a versão."""
+    assert CONTRACT_VERSION_DEFAULT == "mvp-5"
+    assert "value: mvp-5" in SERVICE_YAML.read_text(encoding="utf-8")
 
 
 def test_constantes_de_fonte_e_universo_do_mvp5():

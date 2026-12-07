@@ -102,14 +102,14 @@ def test_env_do_manifesto_usa_os_aliases_do_settings(template_spec):
 def test_manifesto_declara_o_contrato_publicado(template_spec):
     """`/health` anuncia `API_CONTRACT_VERSION`: o manifesto não pode atrasar.
 
-    O deploy de 2026-12-03 subiu o serving `mvp-4` e o manifesto ficou em
-    `mvp-3`; o `deploy.sh` seguinte reintroduziria a mentira no `/health`
-    (card `t_bbd4c1c7`). O valor acompanha o contrato publicado de fato
-    (`meta_publicacao.contract_version`), não o default de `contract.py`.
+    O `deploy.sh` reinstala o manifesto no Cloud Run: um valor atrasado
+    reintroduziria a mentira no `/health` (card `t_bbd4c1c7`). O valor
+    acompanha o contrato publicado de fato (`meta_publicacao.contract_version`),
+    não o default de `contract.py`.
     """
     env = _manifest_env(template_spec)
 
-    assert env["API_CONTRACT_VERSION"] == "mvp-4"
+    assert env["API_CONTRACT_VERSION"] == "mvp-5"
 
 
 def test_settings_carrega_os_valores_do_manifesto(template_spec, monkeypatch):

@@ -1,4 +1,4 @@
-"""Constantes do contrato de serving (`serving-marts` / `mvp-3`).
+"""Constantes do contrato de serving (`serving-marts` / `mvp-5`).
 
 Fonte: `panorama_escola/publish/marts_contract.json` (o repositório de dados não é
 deployado junto com a API, então o par contrato/versão é fixado aqui — único ponto
@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import Final, Literal
 
 CONTRACT: Final = "serving-marts"
-CONTRACT_VERSION_DEFAULT: Final = "mvp-3"
+CONTRACT_VERSION_DEFAULT: Final = "mvp-5"
 
 #: `fonte` de todo payload de dados (2b R1).
 FONTE_ORGAO: Final = "INEP"
@@ -23,7 +23,7 @@ FONTE_BASE: Final = "Censo Escolar"
 
 #: `fonte` dos marts de contexto (`serving-marts/mvp-5`): população e renda vêm
 #: do IBGE, não do Censo Escolar. `FONTE_ORGAO`/`FONTE_BASE` continuam sendo o
-#: default de `build_meta` enquanto nenhum consumidor real declara o mvp-5.
+#: default de `build_meta`; os marts de contexto declaram a fonte por parâmetro.
 FONTE_ORGAO_IBGE: Final = "IBGE"
 FONTE_BASE_CENSO_DEMOGRAFICO_2022: Final = "Censo Demográfico 2022"
 FONTE_BASE_POF: Final = "POF"
