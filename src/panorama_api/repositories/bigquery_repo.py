@@ -215,6 +215,10 @@ class BigQueryServingRepository:
         rows = self._run(sql, params, endpoint="contexto_municipio")
         return rows[0] if rows else None
 
+    def get_razao_educacao(self, *, edicao: str | None) -> list[dict[str, Any]]:
+        sql, params = queries.razao_educacao(self._fq, edicao=edicao)
+        return self._run(sql, params, endpoint="razao_educacao")
+
     def get_market(
         self, *, co_municipio: str, ano: int, etapa: str | None
     ) -> list[dict[str, Any]]:

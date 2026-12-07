@@ -59,6 +59,17 @@ MART_CONCENTRACAO_SELECT: Final = _columns("mart_concentracao")
 #: Contexto municipal (`t_d070bbf0`): as 29 colunas publicadas. A projeção é
 #: derivada do schema esperado — nenhuma coluna é somada ou recalculada aqui.
 MART_CONTEXTO_MUNICIPIO_SELECT: Final = _columns("mart_contexto_municipio")
+#: Referência nacional da POF (`dim_razao_educacao`, card `t_38ccca44`): as 31
+#: colunas publicadas, sem allowlist paralela. A razão despesa-educação/renda e
+#: os limites equivalentes em SM vêm calculados do serving — nada é somado,
+#: agrupado ou arredondado aqui (NULL ≠ 0).
+DIM_RAZAO_EDUCACAO_SELECT: Final = _columns("dim_razao_educacao")
+#: Trava da lista plana de `dim_razao_educacao`: o grão publicado é
+#: `(edicao, classe_ordem)` — 14 linhas (2 edições × 7 classes). Não é
+#: paginação (o endpoint não tem `page`): é só o teto que impede uma resposta
+#: ilimitada se a dimensão crescer sem revisão do contrato.
+RAZAO_EDUCACAO_ROW_CAP: Final = 100
+
 DIM_MANTENEDORA_SELECT: Final = _columns("dim_mantenedora")
 #: Geolocalização: 13 colunas na dimensão, 11 expostas (D2 do `A3`).
 #: `address_hash` é auditoria interna e `is_current` é constante (`1`) na
@@ -365,6 +376,34 @@ def contexto_municipio(fq: TableRef, *, co_municipio: str) -> tuple[str, Params]
         "LIMIT 1"
     )
     return sql, [("co_municipio", "STRING", co_municipio)]
+
+
+def razao_educacao(fq: TableRef, *, edicao: str | None) -> tuple[str, Params]:
+    """Tabela de referência nacional da POF (`dim_razao_educacao`).
+
+    Grão `(edicao, classe_ordem)` — 14 linhas publicadas. Lista plana, sem
+    paginação: o `LIMIT` é a trava `RAZAO_EDUCACAO_ROW_CAP` (+1 para o serviço
+    detectar estouro), não um `page`. `WHERE edicao = @edicao` só existe quando
+    o filtro vem; edição não publicada devolve zero linhas (200 com `data: []`),
+    nunca erro. Nenhum `SUM`/`GROUP BY`/aritmética: a razão, os limites em SM e
+    as famílias expandidas vêm prontos do serving, e `NULL` continua `NULL`
+    (nunca 0).
+    """
+    clauses: list[str] = []
+    params: Params = []
+    if edicao is not None:
+        clauses.append("edicao = @edicao")
+        params.append(("edicao", "STRING", edicao))
+
+    where = f"WHERE {' AND '.join(clauses)}\n" if clauses else ""
+    sql = (
+        f"SELECT {DIM_RAZAO_EDUCACAO_SELECT}\n"
+        f"FROM {fq('dim_razao_educacao')}\n"
+        f"{where}"
+        "ORDER BY edicao DESC, classe_ordem ASC\n"
+        f"LIMIT {RAZAO_EDUCACAO_ROW_CAP + 1}"
+    )
+    return sql, params
 
 
 def market(
