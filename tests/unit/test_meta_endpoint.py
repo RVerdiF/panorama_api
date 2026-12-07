@@ -72,14 +72,14 @@ def test_meta_200_com_as_cinco_colunas_e_a_idade_do_snapshot():
     assert body["data"]["snapshot_idade_segundos"] == 0
 
 
-def test_meta_declara_contrato_mvp_3_e_origem_publicacao():
+def test_meta_declara_contrato_mvp_5_e_origem_publicacao():
     repo = FakeRepository(meta_publicacao=meta_publicacao_row())
 
     with _cliente(repo) as cliente:
         meta = cliente.get("/v1/meta").json()["meta"]
 
     assert meta["contract"] == "serving-marts"
-    assert meta["contract_version"] == "mvp-3"
+    assert meta["contract_version"] == "mvp-5"
     assert meta["universo"] == "publicacao"
     assert meta["ano_referencia"] == 2025
     assert meta["etapa"] is None

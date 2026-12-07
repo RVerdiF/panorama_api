@@ -132,7 +132,7 @@ def test_metodologia_e_html_200(client):
     assert resposta.status_code == 200
     assert "Metodologia" in html
     # Versões obrigatórias: dados publicados e contrato de serving.
-    assert "mvp-3" in html
+    assert "mvp-5" in html
     assert "serving-marts" in html
     # Definição semântica obrigatória do proxy de retenção.
     assert "não é taxa de evasão" in html

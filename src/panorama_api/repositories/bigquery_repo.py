@@ -1,4 +1,4 @@
-"""Implementação do repositório sobre BigQuery (views estáveis do contrato mvp-3)."""
+"""Implementação do repositório sobre BigQuery (views estáveis do contrato mvp-5)."""
 
 from __future__ import annotations
 

@@ -45,7 +45,7 @@ from panorama_api.web.routes import router_inicio
 logger = logging.getLogger(__name__)
 
 DESCRIPTION = """
-API de leitura do Panorama Escola (contrato `serving-marts` / `mvp-3`).
+API de leitura do Panorama Escola (contrato `serving-marts` / `mvp-5`).
 
 - Escopo geográfico: **MG**.
 - NULL nunca vira zero: métricas ausentes saem como `null` junto da flag `is_*_missing`.

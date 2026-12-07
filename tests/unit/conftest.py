@@ -762,7 +762,7 @@ def settings() -> Settings:
         bq_location="us-central1",
         max_bytes_billed=256 * 1024 * 1024,
         validate_schema_on_startup=True,
-        contract_version="mvp-3",
+        contract_version="mvp-5",
     )
 
 

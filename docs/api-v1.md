@@ -1,4 +1,4 @@
-# API v1 — implementação do contrato `serving-marts` / `mvp-3`
+# API v1 — implementação do contrato `serving-marts` / `mvp-5`
 
 Card `t_51cb08b2`. Spec canônica: `api-v1-contrato.md` §10 + regras comuns do 2b
 (`t_7761f96d-regras-resposta.md`), com as emendas do gateway de 2026-11-17.
@@ -39,7 +39,7 @@ Card `t_51cb08b2`. Spec canônica: `api-v1-contrato.md` §10 + regras comuns do 
   "data": "<objeto ou lista>",
   "meta": {
     "contract": "serving-marts",
-    "contract_version": "mvp-3",
+    "contract_version": "mvp-5",
     "ano_referencia": 2025,
     "etapa": "bas",
     "universo": "escolas_mg",
@@ -102,7 +102,7 @@ existente sem linhas de share).
 
 ### `GET /health`
 Liveness puro: não toca no BigQuery.
-`{"status":"ok","version":"<app>","contract":"serving-marts/mvp-3","generation":null,"active_run_id":null}`.
+`{"status":"ok","version":"<app>","contract":"serving-marts/mvp-5","generation":null,"active_run_id":null}`.
 `generation`/`active_run_id` vêm do snapshot em memória de `meta_publicacao`
 (`/v1/meta` aquece o cache) e são `null` enquanto não houver snapshot — o
 handler **nunca** dispara a leitura e nunca responde 5xx por causa do BigQuery.
@@ -124,7 +124,7 @@ derivada de `__publish_pointer`; a API nunca lê o ponteiro cru). Sem parâmetro
   },
   "meta": {
     "contract": "serving-marts",
-    "contract_version": "mvp-3",
+    "contract_version": "mvp-5",
     "ano_referencia": 2025,
     "etapa": null,
     "universo": "publicacao",
@@ -358,7 +358,7 @@ D1). A disponibilidade de métrica é respondida por `/share`.
 `fonte.tabela = dim_mantenedora`, `ano_referencia = nu_ano_ultimo_registro`.
 `meta.definicoes.no_grupo` declara que `no_grupo` é rótulo estável do censo
 (`'Rede CNPJ <raiz>'`) e **não** razão social: o nome da empresa não está no
-contrato `mvp-3`.
+contrato `mvp-5`.
 
 ### `GET /v1/mantenedoras/{cnpj_raiz}/share`
 Share da rede por CNPJ raiz (`A2`). `ano` **obrigatório** e ao menos um de
@@ -507,7 +507,7 @@ impedem ler a razão da POF como indicador municipal.
     devolve a linha de `dim_mantenedora` e **nenhum** KPI da rede: contagem de
     escolas, matrícula somada e share médio não existem nessa rota. Fazer
     `COUNT`/`SUM`/`GROUP BY` ali seria transformar a dimensão em painel e sair do
-    escopo do `mvp-3`; o caminho para métrica é `/share`, que entrega as linhas
+    escopo do `mvp-5`; o caminho para métrica é `/share`, que entrega as linhas
     já agregadas da mart (`t_b50f6af9`, D1).
 11. **`entidade_tipo` é literal no share da rede.** Em
     `/v1/mantenedoras/{cnpj_raiz}/share` o predicado
@@ -519,7 +519,7 @@ impedem ler a razão da POF como indicador municipal.
     (`'Rede CNPJ <raiz>'`), publicado assim pelo `dim_mantenedora`. A API expõe
     essa definição em `meta.definicoes.no_grupo` para o campo não ser vendido
     como nome da empresa; enriquecimento com razão social da Receita Federal está
-    fora do `mvp-3`.
+    fora do `mvp-5`.
 
 13. **`/v1/meta` não é cacheado pelo middleware.** O corpo depende do run
     publicado (`meta_publicacao`), que muda sem `DATA_VERSION`/`APP_BUILD`; por

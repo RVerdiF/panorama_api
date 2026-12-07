@@ -7,7 +7,7 @@ from panorama_api.repositories.serving import ServingRepository
 
 
 class SchemaValidationError(RuntimeError):
-    """O dataset não corresponde ao contrato mvp-3: a API não deve subir."""
+    """O dataset não corresponde ao contrato mvp-5: a API não deve subir."""
 
 
 def validate_schema(repository: ServingRepository) -> None:
@@ -30,5 +30,5 @@ def validate_schema(repository: ServingRepository) -> None:
 
     if problems:
         raise SchemaValidationError(
-            "schema do serving incompatível com o contrato mvp-3: " + "; ".join(problems)
+            "schema do serving incompatível com o contrato mvp-5: " + "; ".join(problems)
         )

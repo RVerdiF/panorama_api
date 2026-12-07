@@ -142,7 +142,7 @@ Parâmetros em `infra/cloud-run/service.yaml` (fonte única, guardado por
 | porta | `8080` (via `$PORT`) | — |
 
 `env` do manifesto: `BQ_PROJECT`, `BQ_DATASET`, `BQ_LOCATION`,
-`API_BQ_MAX_BYTES_BILLED` (256 MB, decisão D2), `API_CONTRACT_VERSION` (`mvp-3`,
+`API_BQ_MAX_BYTES_BILLED` (256 MB, decisão D2), `API_CONTRACT_VERSION` (`mvp-5`,
 versão **declarada**), `API_META_REFRESH_SECONDS` (300 s: TTL do snapshot de
 `meta_publicacao` por instância — a leitura é lazy e *single-flight*, então o
 boot nunca espera o BigQuery), `DATA_VERSION`, `APP_BUILD` (identificador do
@@ -207,7 +207,7 @@ URL=$(gcloud run services describe panorama-api --region us-central1 \
         --project panorama-escola-staging --format='value(status.url)')
 TOKEN=$(gcloud auth print-identity-token)
 curl -s -w '\nHTTP=%{http_code}\n' -H "Authorization: Bearer $TOKEN" "$URL/health"
-# {"status":"ok","version":"0.1.0","contract":"serving-marts/mvp-3","generation":null,"active_run_id":null}
+# {"status":"ok","version":"0.1.0","contract":"serving-marts/mvp-5","generation":null,"active_run_id":null}
 # HTTP=200
 ```
 

@@ -46,7 +46,7 @@ def test_health_responde_sem_consultar_dados(client, repository):
     assert response.json() == {
         "status": "ok",
         "version": "0.1.0",
-        "contract": "serving-marts/mvp-3",
+        "contract": "serving-marts/mvp-5",
         # Sem snapshot: a geração/o run publicados são desconhecidos, não zero.
         "generation": None,
         "active_run_id": None,
@@ -85,7 +85,7 @@ def test_health_publica_geracao_e_run_do_snapshot_em_cache(repository):
         assert cliente.get("/v1/meta").status_code == 200
         body = cliente.get("/health").json()
 
-    assert body["contract"] == "serving-marts/mvp-3"
+    assert body["contract"] == "serving-marts/mvp-5"
     assert body["generation"] == 9
     assert body["active_run_id"] == "20261124T135047757810Z-f25f186dd6f5"
     # O snapshot foi lido uma única vez (pelo /v1/meta).

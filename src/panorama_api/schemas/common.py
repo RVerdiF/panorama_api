@@ -21,7 +21,7 @@ class Meta(BaseModel):
     """Metadados obrigatórios de todo payload de dados."""
 
     contract: str = Field(default=CONTRACT, examples=[CONTRACT])
-    contract_version: str = Field(examples=["mvp-3"])
+    contract_version: str = Field(examples=["mvp-5"])
     ano_referencia: int | None = Field(
         description="Ano efetivamente servido; `null` quando a resposta não tem recorte de ano."
     )

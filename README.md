@@ -1,7 +1,7 @@
 # panorama_api
 
 API read-only do Panorama Escola (FastAPI) sobre as views do contrato de serving
-`serving-marts` / `mvp-3` no BigQuery.
+`serving-marts` / `mvp-5` no BigQuery.
 
 ## Endpoints da v1
 
@@ -53,7 +53,7 @@ Variáveis de ambiente:
 | `BQ_LOCATION` | `us-central1` | localização das consultas (dataset está lá) |
 | `API_BQ_MAX_BYTES_BILLED` | `268435456` (256 MB) | teto canônico de bytes por consulta |
 | `API_VALIDATE_SCHEMA_ON_STARTUP` | `true` | validação nome+tipo das colunas no boot |
-| `API_CONTRACT_VERSION` | `mvp-3` | versão do contrato **declarada** em `meta` e em `/health` (não é o que está publicado — isso é `/v1/meta`) |
+| `API_CONTRACT_VERSION` | `mvp-5` | versão do contrato **declarada** em `meta` e em `/health` (não é o que está publicado — isso é `/v1/meta`) |
 | `API_META_REFRESH_SECONDS` | `300` | TTL do snapshot de `meta_publicacao` por instância (leitura lazy, refresh *single-flight*) |
 | `APP_ANOS_DISPONIVEIS` | **obrigatória** (sem default) | CSV de anos do seletor (`2020,2021,2022,2023,2024,2025`); só anos do contrato, sem repetição — ausência ou valor inválido derruba o boot. É **fallback**: o runtime prefere `meta_publicacao.anos_disponiveis` e sinaliza `ANOS_DE_FALLBACK_ENV` quando cai aqui |
 
