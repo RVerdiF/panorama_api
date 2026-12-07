@@ -350,6 +350,67 @@ def contexto_row(**overrides: Any) -> dict[str, Any]:
     return row
 
 
+def razao_row(**overrides: Any) -> dict[str, Any]:
+    """Linha de `dim_razao_educacao` (POF): edição de calibração, classe 1.
+
+    Default `2024-2025` porque é a edição publicada **sem**
+    `data_referencia_precos` (o caso que gera `PRECOS_SEM_DATA_REFERENCIA`);
+    os testes da edição histórica sobrescrevem `edicao`, `fl_edicao_calibracao`
+    e `data_referencia_precos`. NULL ≠ 0: overrides com `None` provam que a
+    razão ausente continua `null`.
+    """
+    row = null_row(
+        "dim_razao_educacao",
+        edicao="2024-2025",
+        fl_edicao_calibracao=True,
+        classe_ordem=1,
+        classe_rotulo="Até 1 salário mínimo",
+        renda_lim_inf_brl=0.0,
+        renda_lim_sup_brl=1518.0,
+        renda_media_mensal_brl=980.55,
+        despesa_educacao_media_mensal_brl=27.42,
+        razao_educacao_renda=0.027964,
+        qt_familias_expandida=18234911,
+        qt_ucs_amostra=5321,
+        data_referencia_precos=None,
+        faixa_censo_id="censo_faixa_1",
+        censo_lim_inf_brl=0.0,
+        censo_lim_sup_brl=1518.0,
+        sm_ref_pof_brl=1518.0,
+        sm_ref_censo_brl=1212.0,
+        fonte_despesa_url="https://ftp.ibge.gov.br/Orcamentos_Familiares/POF_2024_2025/despesa.zip",
+        fonte_despesa_membro="despesa_coletiva.xlsx",
+        fonte_despesa_aba="Despesa",
+        sha256_despesa_zip=(
+            "0e0c1c0b9f9b2c1f1b6f8f2f6a1a0b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a"
+        ),
+        sha256_despesa_membro=(
+            "1f1f2e2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5"
+        ),
+        fonte_renda_url="https://ftp.ibge.gov.br/Orcamentos_Familiares/POF_2024_2025/renda.zip",
+        fonte_renda_membro="renda_total.xlsx",
+        fonte_renda_aba="Rendimento",
+        sha256_renda_zip=(
+            "2a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809"
+        ),
+        sha256_renda_membro=(
+            "3b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2"
+        ),
+        fonte_microdados_url=(
+            "https://ftp.ibge.gov.br/Orcamentos_Familiares/POF_2024_2025/microdados.zip"
+        ),
+        fonte_microdados_membro="Dados_UC.csv",
+        sha256_microdados_zip=(
+            "4c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3"
+        ),
+        sha256_microdados_membro=(
+            "5d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4"
+        ),
+    )
+    row.update(overrides)
+    return row
+
+
 def full_schema() -> dict[str, dict[str, str]]:
     return {table: dict(columns) for table, columns in EXPECTED_COLUMNS.items()}
 
@@ -598,8 +659,16 @@ class FakeRepository:
         return None
 
     def get_razao_educacao(self, *, edicao: str | None) -> list[dict[str, Any]]:
+        """Espelha `queries.razao_educacao`: filtro por edição + ordem do SQL."""
         self._record("get_razao_educacao", {"edicao": edicao})
-        return [r for r in self.razao_educacao if edicao is None or r["edicao"] == edicao]
+        rows = [
+            r for r in self.razao_educacao if edicao is None or r["edicao"] == edicao
+        ]
+        # Ordenação do SQL: `edicao DESC, classe_ordem ASC`. Sorts estáveis
+        # compostos (o segundo é o critério primário).
+        rows.sort(key=lambda r: r["classe_ordem"])
+        rows.sort(key=lambda r: r["edicao"], reverse=True)
+        return rows
 
     def get_market(self, **kwargs: Any) -> list[dict[str, Any]]:
         self._record("get_market", kwargs)

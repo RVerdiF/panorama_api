@@ -408,3 +408,33 @@ def test_contexto_municipio_pega_a_linha_mais_recente_sem_agregar():
         sql.split("FROM", 1)[0].strip().removeprefix("SELECT ").split(", ")
     )
     assert projetadas == list(EXPECTED_COLUMNS["mart_contexto_municipio"])
+
+
+def test_razao_educacao_projeta_as_31_colunas_sem_agregacao():
+    """`t_38ccca44`: projeção 1:1 de `dim_razao_educacao`, sem cálculo no SQL."""
+    sql, params = queries.razao_educacao(_fq, edicao=None)
+
+    assert params == []  # sem filtro, nenhum parâmetro
+    assert "FROM `panorama-escola-staging.panorama_serving.dim_razao_educacao`" in sql
+    assert "WHERE" not in sql.upper()
+    assert "ORDER BY edicao DESC, classe_ordem ASC" in sql
+    # Trava de lista plana (+1 para o serviço detectar estouro), não paginação.
+    assert f"LIMIT {queries.RAZAO_EDUCACAO_ROW_CAP + 1}" in sql
+    assert "OFFSET" not in sql.upper()
+    for termo in ("SUM(", "GROUP BY", "COALESCE", "AVG(", "ROUND(", "CAST("):
+        assert termo not in sql.upper()
+
+    projetadas = (
+        sql.split("FROM", 1)[0].strip().removeprefix("SELECT ").split(", ")
+    )
+    assert projetadas == list(EXPECTED_COLUMNS["dim_razao_educacao"])
+    assert len(projetadas) == 31
+
+
+def test_razao_educacao_parametriza_a_edicao_quando_filtra():
+    """A edição entra como `@edicao` (STRING); nada do cliente vira SQL."""
+    sql, params = queries.razao_educacao(_fq, edicao="2024-2025")
+
+    assert params == [("edicao", "STRING", "2024-2025")]
+    assert "WHERE edicao = @edicao" in sql
+    assert "2024-2025" not in sql
