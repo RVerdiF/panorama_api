@@ -412,6 +412,58 @@ mart_contexto_municipio}` e `definicoes` com as 5 chaves semânticas (`pop_5_14`
 `pop_15_19`, `renda_responsavel_media`, `renda_responsavel_mediana`,
 `pop_estimada`).
 
+### `GET /v1/referencias/razao-educacao`
+Tabela de **referência nacional** da POF/IBGE (`t_38ccca44`), a partir de
+`dim_razao_educacao`: razão despesa-educação/renda por classe de renda, nas
+edições `2024-2025` e `2017-2018`. O grão publicado é
+`(edicao, classe_ordem)` — **14 linhas** (2 edições × 7 classes), em **lista
+plana, sem paginação**: `data` é um array de itens e a resposta **não** tem
+`page`. A `LIMIT` da consulta é uma trava de segurança (`row_cap`), não um
+cursor.
+Filtro opcional `edicao` no formato `^\d{4}-\d{4}$` (`2024-2025`): é o único
+parâmetro aceito. Fora do formato → **400** `PARAMETRO_INVALIDO` com
+`errors[0].loc = ["query", "edicao"]`; `ano` e `etapa` **não existem** nesta
+rota (a edição cobre dois anos e não há recorte geográfico) e qualquer query
+string fora da allowlist responde **400** (regra 1).
+Edição com formato válido e **não publicada** (`1999-2000`) → **200** com
+`data: []`: ausência legítima, como a busca por nome sem resultado — não é
+erro e não vira `404`.
+Ordenação determinística: `ORDER BY edicao DESC, classe_ordem ASC` (edição mais
+recente primeiro; classes da menor para a maior renda).
+`data` traz as **31 colunas** de `dim_razao_educacao`, sem cálculo nenhum na
+API: identificação (`edicao`, `fl_edicao_calibracao`, `classe_ordem`,
+`classe_rotulo`), limites de renda e a renda/despesa médias
+(`renda_lim_inf_brl`, `renda_lim_sup_brl`, `renda_media_mensal_brl`,
+`despesa_educacao_media_mensal_brl`, `razao_educacao_renda`), as contagens
+(`qt_familias_expandida`, `qt_ucs_amostra`), a data de referência dos preços
+(`data_referencia_precos`), o mapeamento para o Censo (`faixa_censo_id`,
+`censo_lim_inf_brl`, `censo_lim_sup_brl`) e as referências de salário mínimo
+(`sm_ref_pof_brl`, `sm_ref_censo_brl`). **NULL ≠ 0**: `razao_educacao_renda` é
+`null` quando algum termo é `null` ou quando a renda é ≤ 0; nada é convertido
+em 0 nem arredondado.
+`data_referencia_precos` é **STRING** no serving e sai como `str | None` em ISO
+`YYYY-MM-DD`: `2017-2018` traz `"2018-01-15"` e `2024-2025` traz `null` (data
+não confirmada em fonte oficial). A API **não** converte para `date` e **não**
+preenche default. Quando alguma linha devolvida tem `null`, `meta.avisos`
+recebe `PRECOS_SEM_DATA_REFERENCIA`.
+As 14 colunas de proveniência (`fonte_*` e `sha256_*`) saem **planas, com o
+nome do serving**, sem `COALESCE` e sem agrupar em objeto: são URL, membro e
+aba do IBGE mais o SHA-256 do ZIP e do membro — a evidência auditável de que o
+número foi lido, não recalculado pela API.
+`meta`: `universo = pof_brasil` (o dado é **Brasil**, não municipal),
+`ano_referencia = null` e `etapa = null` (a edição cobre dois anos e vai no
+dado), `cobertura = null` (sem agregado a cobrir),
+`fonte = {orgao: IBGE, base: POF, tabela: dim_razao_educacao}` e `definicoes`
+com as 5 chaves metodológicas: `razao_educacao_renda`, `conceito_renda`
+(rendimento total + não monetário + variação patrimonial na POF × rendimento
+nominal monetário no Censo — a equivalência em SM alinha cortes, não
+conceitos), `faixa_censo_id`, `fl_edicao_calibracao` e `proveniencia`.
+A rota é **pública**: a v1 não tem autenticação por rota (o gate é o IAM do
+Cloud Run) e criar uma rota "interna" exigiria um mecanismo que não existe. O
+que protege o uso é a documentação metodológica obrigatória em
+`meta.definicoes` — em especial `conceito_renda` e `faixa_censo_id`, que
+impedem ler a razão da POF como indicador municipal.
+
 ## Decisões de implementação (registradas)
 
 1. **Busca por nome com `STRPOS`, não `LIKE`.** O BigQuery Standard SQL não
@@ -507,6 +559,31 @@ mart_contexto_municipio}` e `definicoes` com as 5 chaves semânticas (`pop_5_14`
     cada), incluindo `pop_5_14` como único derivado de faixa etária e
     `pop_15_19` como proxy que superestima 15–17. Município sem linha na mart
     responde **404** — ausência não vira `200` com zeros.
+18. **Tabela de referência da POF é rota própria, lista plana e pública**
+    (`t_38ccca44`). `GET /v1/referencias/razao-educacao` não é endpoint de
+    escola nem de município: o grão é `(edicao, classe_ordem)` (14 linhas), a
+    fonte é a POF/IBGE e o universo é o **Brasil** (`universo = pof_brasil`).
+    Por isso o caminho é `/v1/referencias/*` — morar em `/v1/municipios/*`
+    sugeriria um recorte geográfico que o dado não tem, e juntá-lo a `/markets`
+    misturaria fontes e grãos. Sem paginação: a resposta é `{data, meta}` com
+    `data` array, e a `LIMIT` da consulta é trava de segurança
+    (`RAZAO_EDUCACAO_ROW_CAP`), não cursor — um `page` implicaria um total que
+    não existe. **`edicao` fora do formato responde 400**, e não o 422 da regra
+    6: o card fixa 400 para este parâmetro de query, e o 422 da regra 6 vale
+    para os parâmetros de **path** (`co_entidade`, `co_municipio`), validados
+    pelos helpers respectivos. A edição é o identificador da pesquisa (cobre
+    dois anos), então `ano` não existe como filtro; edição válida e não
+    publicada é **200** com `data: []` — ausência legítima, não erro.
+    `data_referencia_precos` fica **STRING** em ISO, sem conversão para `date`
+    e sem default: o `null` da edição `2024-2025` é informação (data não
+    confirmada em fonte oficial), e `meta.avisos` o sinaliza com
+    `PRECOS_SEM_DATA_REFERENCIA` em vez de inventar uma data. As colunas
+    `fonte_*`/`sha256_*` saem **planas**, sem `COALESCE` e sem objeto
+    agrupado: são o pino auditável de que o número foi lido do insumo do IBGE,
+    não recalculado pela API. A rota é pública porque a v1 não tem
+    autenticação por rota (o gate é o IAM do Cloud Run); o que protege o uso é
+    `meta.definicoes` (`razao_educacao_renda`, `conceito_renda`,
+    `faixa_censo_id`, `fl_edicao_calibracao`, `proveniencia`).
 
 ## Custo por consulta (dry-run contra `panorama-escola-staging`, sem faturamento)
 
@@ -529,6 +606,7 @@ mart_contexto_municipio}` e `definicoes` com as 5 chaves semânticas (`pop_5_14`
 | `contexto_municipio` (`mart_contexto_municipio`, 29 colunas) | **529 750 bytes** (0,5 MB; alvo ≤ 2 MiB) — baseline do planejamento (529 750 B, 2026-12-06) confirmado pelo `--dry_run` de 2026-12-07 (`t_d070bbf0`) |
 | `school_location` (`dim_escola_geolocalizacao`, 11 colunas) | **1 850 903 bytes** (1,9 MB) |
 | `school_exists` (`mart_escola`, projeção mínima) | **13 919 749 bytes** (13,9 MB) |
+| `razao_educacao` / `razao_educacao_edicao` (`dim_razao_educacao`, 31 colunas) | **15 742 bytes** (0,02 MB; alvo ≤ 1 MiB, teto duro 8 MiB) — **idêntico com e sem** filtro de `edicao` (tabela de 14 linhas); `--dry_run` de 2026-12-07 (`t_38ccca44`), igual ao baseline do planejamento |
 
 Os dois valores em **negrito** foram medidos em 2026-12-01 (card `t_b50f6af9`)
 na seção `consultas do /v1` de `scripts/dry_run_templates.py`, que faz dry-run

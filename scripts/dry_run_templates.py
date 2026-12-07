@@ -81,6 +81,14 @@ ORCAMENTO_EVOLUTION_MAX_BYTES = 33554432
 ORCAMENTO_CONTEXTO = ("contexto_municipio",)
 ORCAMENTO_CONTEXTO_MAX_BYTES = 2097152
 
+#: Referência da POF (`t_38ccca44`): `dim_razao_educacao` tem 14 linhas e o
+#: alvo do card é ≤ 1 MiB (baseline do planejamento: 15 742 bytes, igual com e
+#: sem filtro de `edicao`). Acima de 8 MiB o card manda parar e devolver ao
+#: planner — por isso o teto duro é esse, e não o `BQ_MAX_BYTES_BILLED`.
+RAZAO_EDUCACAO_ALVO_BYTES = 1048576
+RAZAO_EDUCACAO_MAX_BYTES = 8388608
+RAZAO_EDUCACAO_CONSULTAS = ("razao_educacao", "razao_educacao_edicao")
+
 #: Orçamentos por conjunto de consultas medidas em `production_queries`.
 #: Cada entrada é `(consultas, teto em bytes, rótulo)`.
 ORCAMENTOS: tuple[tuple[tuple[str, ...], int, str], ...] = (
@@ -105,6 +113,9 @@ ORCAMENTOS: tuple[tuple[tuple[str, ...], int, str], ...] = (
 SAMPLE_CO_ENTIDADE = "31000000"
 #: Município usado nas amostras de mercado/contexto (7 dígitos, MG).
 SAMPLE_CO_MUNICIPIO = "3106200"
+#: Edição da POF usada na amostra filtrada da tabela de referência
+#: (`t_38ccca44`): a edição de calibração, publicada sem `data_referencia_precos`.
+SAMPLE_EDICAO_POF = "2024-2025"
 
 
 def production_queries(project: str, dataset: str) -> dict[str, tuple[str, Params]]:
@@ -146,6 +157,14 @@ def production_queries(project: str, dataset: str) -> dict[str, tuple[str, Param
         # de `mart_contexto_municipio` (29 colunas), orçamento de 2 MiB.
         "contexto_municipio": queries.contexto_municipio(
             tabela, co_municipio=SAMPLE_CO_MUNICIPIO
+        ),
+        # `/v1/referencias/razao-educacao` (card `t_38ccca44`): lista plana da
+        # `dim_razao_educacao` (14 linhas). Mede as duas formas do endpoint —
+        # sem filtro e com `edicao` — porque a cláusula `WHERE edicao = @edicao`
+        # só existe no caminho filtrado.
+        "razao_educacao": queries.razao_educacao(tabela, edicao=None),
+        "razao_educacao_edicao": queries.razao_educacao(
+            tabela, edicao=SAMPLE_EDICAO_POF
         ),
         "mantenedora": queries.dim_mantenedora(tabela, cnpj_raiz=SAMPLE_CNPJ_RAIZ),
         "mantenedora_share": queries.mantenedora_share(
@@ -286,6 +305,30 @@ def main() -> int:
         if not dentro_detalhe:
             failures.append(
                 f"school_detail: {medido_detalhe} bytes > teto {SCHOOL_DETAIL_MAX_BYTES}"
+            )
+
+    #: Referência da POF (`t_38ccca44`): alvo ≤ 1 MiB por consulta e teto duro
+    #: de 8 MiB. Estourar o alvo só avisa (registrar no `docs/api-v1.md`);
+    #: estourar o teto duro falha o script e devolve ao planner.
+    for consulta in RAZAO_EDUCACAO_CONSULTAS:
+        medido = medidos_prod.get(consulta)
+        if medido is None:
+            continue
+        dentro = medido <= RAZAO_EDUCACAO_MAX_BYTES
+        print()
+        print(
+            f"{consulta} = {medido} bytes ({medido / 1e6:.2f} MB) "
+            f"alvo={RAZAO_EDUCACAO_ALVO_BYTES} teto={RAZAO_EDUCACAO_MAX_BYTES} bytes  "
+            f"{'ok' if dentro else 'ACIMA DO TETO'}"
+        )
+        if medido > RAZAO_EDUCACAO_ALVO_BYTES:
+            print(
+                "ATENCAO: acima do alvo do card (1 MiB) — registrar a medicao "
+                "em docs/api-v1.md e justificar antes do review."
+            )
+        if not dentro:
+            failures.append(
+                f"{consulta}: {medido} bytes > teto {RAZAO_EDUCACAO_MAX_BYTES}"
             )
 
     if failures:
