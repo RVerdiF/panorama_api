@@ -308,12 +308,96 @@ _META_PUBLICACAO: Final[dict[str, str]] = {
     "ano_mais_recente": INTEGER,
 }
 
+#: `mart_contexto_municipio` (`serving-marts/mvp-5`): uma linha por município de
+#: MG com população por faixa etária (Censo Demográfico 2022), renda do
+#: responsável e estimativa populacional (DPP). Tipos conforme
+#: `INFORMATION_SCHEMA.COLUMNS` de `panorama-escola-staging.panorama_serving`
+#: (consulta em 2026-12-06, ordem `ordinal_position`, 29 colunas). Todas as
+#: colunas entram: a projeção dos endpoints é `_columns(table)`, derivada deste
+#: dict — não existe allowlist paralela de resposta que valide só um subconjunto.
+_MART_CONTEXTO_MUNICIPIO: Final[dict[str, str]] = {
+    "co_municipio": STRING,
+    "nu_ano_referencia": INTEGER,
+    "pop_total": INTEGER,
+    "pop_0_4": INTEGER,
+    "pop_5_9": INTEGER,
+    "pop_10_14": INTEGER,
+    "pop_15_19": INTEGER,
+    "pop_20_24": INTEGER,
+    "pop_25_29": INTEGER,
+    "pop_30_39": INTEGER,
+    "pop_40_49": INTEGER,
+    "pop_50_59": INTEGER,
+    "pop_60_69": INTEGER,
+    "pop_70_mais": INTEGER,
+    "pop_5_14": INTEGER,
+    "qt_responsaveis_dpp": INTEGER,
+    "renda_responsavel_media": FLOAT,
+    "renda_responsavel_mediana": FLOAT,
+    "pop_estimada": INTEGER,
+    "nu_ano_estimativa": INTEGER,
+    "fonte_edicao_demografia": STRING,
+    "fonte_arquivo_demografia": STRING,
+    "sha256_insumo_demografia": STRING,
+    "fonte_edicao_renda": STRING,
+    "fonte_arquivo_renda": STRING,
+    "sha256_insumo_renda": STRING,
+    "fonte_edicao_pop": STRING,
+    "fonte_arquivo_pop": STRING,
+    "sha256_insumo_pop": STRING,
+}
+
+#: `dim_razao_educacao` (`serving-marts/mvp-5`): classes de renda da POF com a
+#: razão despesa-educação/renda e os limites equivalentes no Censo 2022. Tipos
+#: conforme `INFORMATION_SCHEMA.COLUMNS` de
+#: `panorama-escola-staging.panorama_serving` (consulta em 2026-12-06, ordem
+#: `ordinal_position`, 31 colunas). `data_referencia_precos` é **STRING** no
+#: serving (não DATE) e `qt_familias_expandida`/`qt_ucs_amostra` são INTEGER.
+#: Todas as colunas entram pela mesma razão do mart de contexto: a projeção é
+#: `_columns(table)`, sem allowlist paralela.
+_DIM_RAZAO_EDUCACAO: Final[dict[str, str]] = {
+    "edicao": STRING,
+    "fl_edicao_calibracao": BOOLEAN,
+    "classe_ordem": INTEGER,
+    "classe_rotulo": STRING,
+    "renda_lim_inf_brl": FLOAT,
+    "renda_lim_sup_brl": FLOAT,
+    "renda_media_mensal_brl": FLOAT,
+    "despesa_educacao_media_mensal_brl": FLOAT,
+    "razao_educacao_renda": FLOAT,
+    "qt_familias_expandida": INTEGER,
+    "qt_ucs_amostra": INTEGER,
+    "data_referencia_precos": STRING,
+    "faixa_censo_id": STRING,
+    "censo_lim_inf_brl": FLOAT,
+    "censo_lim_sup_brl": FLOAT,
+    "sm_ref_pof_brl": FLOAT,
+    "sm_ref_censo_brl": FLOAT,
+    # Proveniência dos três insumos da POF publicados no serving.
+    "fonte_despesa_url": STRING,
+    "fonte_despesa_membro": STRING,
+    "fonte_despesa_aba": STRING,
+    "sha256_despesa_zip": STRING,
+    "sha256_despesa_membro": STRING,
+    "fonte_renda_url": STRING,
+    "fonte_renda_membro": STRING,
+    "fonte_renda_aba": STRING,
+    "sha256_renda_zip": STRING,
+    "sha256_renda_membro": STRING,
+    "fonte_microdados_url": STRING,
+    "fonte_microdados_membro": STRING,
+    "sha256_microdados_zip": STRING,
+    "sha256_microdados_membro": STRING,
+}
+
 #: tabela -> {coluna: tipo}. Só tabelas usadas pela v1.
 EXPECTED_COLUMNS: Final[dict[str, dict[str, str]]] = {
     "dim_escola": _DIM_ESCOLA,
     "dim_escola_geolocalizacao": _DIM_ESCOLA_GEOLOCALIZACAO,
     "dim_geografia": _DIM_GEOGRAFIA,
     "dim_mantenedora": _DIM_MANTENEDORA,
+    "dim_razao_educacao": _DIM_RAZAO_EDUCACAO,
+    "mart_contexto_municipio": _MART_CONTEXTO_MUNICIPIO,
     "mart_escola": _MART_ESCOLA,
     "mart_escola_indicadores": _MART_ESCOLA_INDICADORES,
     "mart_competidores": _MART_COMPETIDORES,
