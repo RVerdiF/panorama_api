@@ -15,6 +15,10 @@ CO_ENTIDADE_RE = re.compile(r"^\d{8}$")
 CO_MUNICIPIO_RE = re.compile(r"^31\d{5}$")
 #: CNPJ raiz da mantenedora: 8 dígitos, string (zero à esquerda é significativo).
 CNPJ_RAIZ_RE = re.compile(r"^\d{8}$")
+#: Edição de pesquisa do IBGE: dois anos ligados por hífen (`2017-2018`).
+#: O intervalo é o identificador da edição, não um recorte de ano — por isso
+#: `ano` não existe nesta rota (card `t_38ccca44`).
+EDICAO_POF_RE = re.compile(r"^\d{4}-\d{4}$")
 
 ANO_MIN = 2000
 ANO_MAX = 2100
@@ -150,6 +154,26 @@ def tp_dependencia(value: str | None) -> str | None:
         raise invalid(
             "tp_dependencia deve ser o código INEP (dígitos, ex. 4 = privada)",
             loc=("query", "tp_dependencia"),
+        )
+    return value
+
+
+def edicao_pof(value: str | None) -> str | None:
+    """Edição da POF (`2017-2018`): formato `^\\d{4}-\\d{4}$`, opcional.
+
+    Formato inválido → **400** `PARAMETRO_INVALIDO`, como o card `t_38ccca44`
+    fixa para este parâmetro de query (o 422 das regras transversais vale para
+    os parâmetros de **path**, validados por `co_entidade`/`co_municipio`). A
+    edição é o identificador da pesquisa, não um recorte de `ano`: ela cobre
+    dois anos e nenhuma parte dela é somável.
+    """
+    if value is None:
+        return None
+    value = value.strip()
+    if not EDICAO_POF_RE.match(value):
+        raise bad_request(
+            "edicao deve seguir o formato AAAA-AAAA (ex.: 2024-2025)",
+            loc=("query", "edicao"),
         )
     return value
 
