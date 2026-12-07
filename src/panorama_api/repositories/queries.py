@@ -56,6 +56,9 @@ MART_ESCOLA_INDICADORES_SELECT: Final = _columns("mart_escola_indicadores")
 MART_COMPETIDORES_SELECT: Final = _columns("mart_competidores")
 MART_MERCADO_SELECT: Final = _columns("mart_mercado")
 MART_CONCENTRACAO_SELECT: Final = _columns("mart_concentracao")
+#: Contexto municipal (`t_d070bbf0`): as 29 colunas publicadas. A projeção é
+#: derivada do schema esperado — nenhuma coluna é somada ou recalculada aqui.
+MART_CONTEXTO_MUNICIPIO_SELECT: Final = _columns("mart_contexto_municipio")
 DIM_MANTENEDORA_SELECT: Final = _columns("dim_mantenedora")
 #: Geolocalização: 13 colunas na dimensão, 11 expostas (D2 do `A3`).
 #: `address_hash` é auditoria interna e `is_current` é constante (`1`) na
@@ -341,6 +344,25 @@ def municipio(fq: TableRef, *, co_municipio: str) -> tuple[str, Params]:
         f"SELECT {_columns('dim_geografia')}\n"
         f"FROM {fq('dim_geografia')}\n"
         "WHERE co_municipio = @co_municipio AND is_mg = TRUE"
+    )
+    return sql, [("co_municipio", "STRING", co_municipio)]
+
+
+def contexto_municipio(fq: TableRef, *, co_municipio: str) -> tuple[str, Params]:
+    """Contexto populacional e de renda do município (`mart_contexto_municipio`).
+
+    O grão do mart é 1 linha por município × ano de referência; `ORDER BY
+    nu_ano_referencia DESC` + `LIMIT 1` devolve a linha mais recente sem
+    agregar nada. Nenhum `SUM`/`GROUP BY`/aritmética: `pop_5_14` já vem
+    derivada da mart e os demais campos são valores como publicados
+    (NULL ≠ 0 — campo sem dado continua `null`, nunca 0).
+    """
+    sql = (
+        f"SELECT {MART_CONTEXTO_MUNICIPIO_SELECT}\n"
+        f"FROM {fq('mart_contexto_municipio')}\n"
+        "WHERE co_municipio = @co_municipio\n"
+        "ORDER BY nu_ano_referencia DESC\n"
+        "LIMIT 1"
     )
     return sql, [("co_municipio", "STRING", co_municipio)]
 

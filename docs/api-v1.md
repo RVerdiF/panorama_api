@@ -382,6 +382,36 @@ de `LIMIT L+1`; **sem** `page.total`.
 Raiz inexistente → 404; raiz existente sem linha no recorte → **200** com
 `data.items: []` e `page.returned = 0` (ausência ≠ zero).
 
+### `GET /v1/municipios/{co_municipio}/contexto`
+Contexto populacional e de renda do município (`t_d070bbf0`), a partir de
+`mart_contexto_municipio`: **29 colunas**, grão de 1 linha por município × ano
+de referência. A rota não tem parâmetro de query — `ano` **não** existe como
+filtro: `ORDER BY nu_ano_referencia DESC LIMIT 1` serve a linha mais recente.
+Qualquer query string (`ano`, `etapa`, `limit`...) responde **400**
+`PARAMETRO_INVALIDO` por estar fora da allowlist (regra 1).
+`co_municipio` = 7 dígitos com prefixo 31; fora do formato → **422**
+`PARAMETRO_INVALIDO` com `errors[0].loc = ["path", "co_municipio"]` (regra 6).
+Município sem linha na mart → **404** `NAO_ENCONTRADO` — ausência de contexto
+não vira `200` com zeros.
+`data` traz exatamente as colunas publicadas, **sem** `page`: população por
+faixa etária (`pop_total`, `pop_0_4` … `pop_70_mais`), `pop_5_14`,
+`qt_responsaveis_dpp`, `renda_responsavel_media`/`_mediana`, `pop_estimada` +
+`nu_ano_estimativa` e os 9 `fonte_*`/`sha256_*`. **NULL ≠ 0**: campo sem dado
+sai `null`; não há `COALESCE` nem default numérico. Nada é agregado na API:
+`pop_5_14` (`pop_5_9 + pop_10_14`) já vem derivada da mart e é o único campo
+derivado de faixa etária. A resposta **não** publica `renda_per_capita`,
+`pop_0_5`, `pop_6_10` nem `pop_11_14`: a mart não tem essas colunas e derivá-las
+seria aritmética sobre renda/população. `renda_responsavel_*` é rendimento do
+responsável **com rendimento**, não renda per capita. `pop_estimada` é da série
+de Estimativas (`nu_ano_estimativa` próprio), distinta do Censo Demográfico
+2022 — os anos não são comparáveis.
+`meta`: `universo = municipios_mg`, `ano_referencia = nu_ano_referencia`,
+`etapa = null` e `cobertura = null` (uma linha, sem agregado a cobrir),
+`fonte = {orgao: IBGE, base: Censo Demográfico 2022, tabela:
+mart_contexto_municipio}` e `definicoes` com as 5 chaves semânticas (`pop_5_14`,
+`pop_15_19`, `renda_responsavel_media`, `renda_responsavel_mediana`,
+`pop_estimada`).
+
 ## Decisões de implementação (registradas)
 
 1. **Busca por nome com `STRPOS`, não `LIKE`.** O BigQuery Standard SQL não
@@ -460,6 +490,23 @@ Raiz inexistente → 404; raiz existente sem linha no recorte → **200** com
     publica `''` em `tp_localizacao_diferenciada`; `''` não é dado (R2). A
     normalização fica no mapper do detalhe e **não** toca nos campos
     compartilhados com a lista, cujo contrato não pode mudar.
+17. **Contexto municipal é rota dedicada, não enriquecimento de `/markets`**
+    (`t_d070bbf0`). `GET /v1/municipios/{co_municipio}/contexto` responde uma
+    linha de `mart_contexto_municipio`, que difere de `/markets` em tudo o que
+    importa: grão (município × ano de **referência**, não × etapa), fonte (IBGE
+    — Censo Demográfico 2022 — e não INEP/Censo Escolar), universo
+    (`municipios_mg`) e ano (2022, o do censo demográfico, não `nu_ano_censo`).
+    Juntar as duas coisas faria `/markets` carregar um scan de outra tabela por
+    etapa. O **ano não é parâmetro**: a mart tem uma linha por ano e a rota
+    serve a mais recente (`ORDER BY nu_ano_referencia DESC LIMIT 1`), sem
+    agregar; mandar `ano` na query string é 400 por estar fora da allowlist.
+    `pop_estimada`/`nu_ano_estimativa` ficam em **colunas próprias** porque são
+    da série de Estimativas (2026), não do Censo 2022 — empilhá-las em
+    `pop_total` misturaria séries de anos diferentes. `meta.definicoes` publica
+    as **5** chaves do card (o card agrupa as duas de renda como uma definição
+    cada), incluindo `pop_5_14` como único derivado de faixa etária e
+    `pop_15_19` como proxy que superestima 15–17. Município sem linha na mart
+    responde **404** — ausência não vira `200` com zeros.
 
 ## Custo por consulta (dry-run contra `panorama-escola-staging`, sem faturamento)
 
@@ -479,6 +526,7 @@ Raiz inexistente → 404; raiz existente sem linha no recorte → **200** com
 | `meta_publicacao` (snapshot de `/v1/meta`) | 13.049.783 bytes (13,0 MB) |
 | `mantenedora` (lookup em `dim_mantenedora`) | **8,8 MB** (8 827 382 bytes) |
 | `municipio` | 1,2 MB |
+| `contexto_municipio` (`mart_contexto_municipio`, 29 colunas) | **529 750 bytes** (0,5 MB; alvo ≤ 2 MiB) — baseline do planejamento de 2026-12-06, a remedir com `scripts/dry_run_templates.py` (`t_d070bbf0`) |
 | `school_location` (`dim_escola_geolocalizacao`, 11 colunas) | **1 850 903 bytes** (1,9 MB) |
 | `school_exists` (`mart_escola`, projeção mínima) | **13 919 749 bytes** (13,9 MB) |
 
