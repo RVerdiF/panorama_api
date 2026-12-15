@@ -153,6 +153,13 @@ def production_queries(project: str, dataset: str) -> dict[str, tuple[str, Param
         "school_evolution": queries.school_evolution(
             tabela, co_entidade=SAMPLE_CO_ENTIDADE
         ),
+        # `/v1/schools/{co_entidade}/indicators` (card `t_517adc32`): projeção
+        # derivada de `EXPECTED_COLUMNS["mart_escola_indicadores"]` (82 colunas
+        # com as 38 de eficiência do mvp-5). O dry-run falha se alguma coluna
+        # nova não existir no serving (fail-closed).
+        "indicators": queries.school_indicators(
+            tabela, co_entidade=SAMPLE_CO_ENTIDADE, ano=None
+        ),
         # `/v1/municipios/{co_municipio}/contexto` (card `t_d070bbf0`): uma linha
         # de `mart_contexto_municipio` (29 colunas), orçamento de 2 MiB.
         "contexto_municipio": queries.contexto_municipio(
