@@ -7,6 +7,7 @@ from typing import Any, Mapping
 from panorama_api.config import Settings
 from panorama_api.contract import (
     DEFINICAO_RETENCAO,
+    NOTAS_EFICIENCIA,
     UNIVERSO_ESCOLAS_MG,
     UNIVERSO_PRIVADAS_ATIVAS_MG,
 )
@@ -463,6 +464,74 @@ def _indicator(row: Mapping[str, Any], competidores: Mapping[int, Mapping[str, A
         rank_crec_mg=row.get("rank_crec_mg"),
         flg_entrou_mercado=row.get("flg_entrou_mercado"),
         n_etapas_metodologia_incomparavel=row.get("n_etapas_metodologia_incomparavel"),
+        razao_alunos_docente=row.get("razao_alunos_docente"),
+        is_razao_alunos_docente_missing=row.get("is_razao_alunos_docente_missing"),
+        is_razao_alunos_docente_nao_aplicavel=row.get("is_razao_alunos_docente_nao_aplicavel"),
+        is_razao_alunos_docente_inconsistente=row.get("is_razao_alunos_docente_inconsistente"),
+        is_razao_alunos_docente_abaixo_porte=row.get("is_razao_alunos_docente_abaixo_porte"),
+        possui_atu=row.get("possui_atu"),
+        possui_had=row.get("possui_had"),
+        possui_dsu=row.get("possui_dsu"),
+        atu_media_alunos_turma_creche=row.get("atu_media_alunos_turma_creche"),
+        is_atu_media_alunos_turma_creche_missing=row.get(
+            "is_atu_media_alunos_turma_creche_missing"
+        ),
+        atu_media_alunos_turma_pre=row.get("atu_media_alunos_turma_pre"),
+        is_atu_media_alunos_turma_pre_missing=row.get(
+            "is_atu_media_alunos_turma_pre_missing"
+        ),
+        atu_media_alunos_turma_fund_ai=row.get("atu_media_alunos_turma_fund_ai"),
+        is_atu_media_alunos_turma_fund_ai_missing=row.get(
+            "is_atu_media_alunos_turma_fund_ai_missing"
+        ),
+        atu_media_alunos_turma_fund_af=row.get("atu_media_alunos_turma_fund_af"),
+        is_atu_media_alunos_turma_fund_af_missing=row.get(
+            "is_atu_media_alunos_turma_fund_af_missing"
+        ),
+        atu_media_alunos_turma_med=row.get("atu_media_alunos_turma_med"),
+        is_atu_media_alunos_turma_med_missing=row.get(
+            "is_atu_media_alunos_turma_med_missing"
+        ),
+        had_media_horas_aula_creche=row.get("had_media_horas_aula_creche"),
+        is_had_media_horas_aula_creche_missing=row.get(
+            "is_had_media_horas_aula_creche_missing"
+        ),
+        had_media_horas_aula_pre=row.get("had_media_horas_aula_pre"),
+        is_had_media_horas_aula_pre_missing=row.get(
+            "is_had_media_horas_aula_pre_missing"
+        ),
+        had_media_horas_aula_fund_ai=row.get("had_media_horas_aula_fund_ai"),
+        is_had_media_horas_aula_fund_ai_missing=row.get(
+            "is_had_media_horas_aula_fund_ai_missing"
+        ),
+        had_media_horas_aula_fund_af=row.get("had_media_horas_aula_fund_af"),
+        is_had_media_horas_aula_fund_af_missing=row.get(
+            "is_had_media_horas_aula_fund_af_missing"
+        ),
+        had_media_horas_aula_med=row.get("had_media_horas_aula_med"),
+        is_had_media_horas_aula_med_missing=row.get(
+            "is_had_media_horas_aula_med_missing"
+        ),
+        dsu_pct_docentes_superior_creche=row.get("dsu_pct_docentes_superior_creche"),
+        is_dsu_pct_docentes_superior_creche_missing=row.get(
+            "is_dsu_pct_docentes_superior_creche_missing"
+        ),
+        dsu_pct_docentes_superior_pre=row.get("dsu_pct_docentes_superior_pre"),
+        is_dsu_pct_docentes_superior_pre_missing=row.get(
+            "is_dsu_pct_docentes_superior_pre_missing"
+        ),
+        dsu_pct_docentes_superior_fund_ai=row.get("dsu_pct_docentes_superior_fund_ai"),
+        is_dsu_pct_docentes_superior_fund_ai_missing=row.get(
+            "is_dsu_pct_docentes_superior_fund_ai_missing"
+        ),
+        dsu_pct_docentes_superior_fund_af=row.get("dsu_pct_docentes_superior_fund_af"),
+        is_dsu_pct_docentes_superior_fund_af_missing=row.get(
+            "is_dsu_pct_docentes_superior_fund_af_missing"
+        ),
+        dsu_pct_docentes_superior_med=row.get("dsu_pct_docentes_superior_med"),
+        is_dsu_pct_docentes_superior_med_missing=row.get(
+            "is_dsu_pct_docentes_superior_med_missing"
+        ),
         competicao=_competicao(competidores.get(row["nu_ano_censo"])),
     )
 
@@ -505,7 +574,7 @@ def school_indicators(
         universo=UNIVERSO_PRIVADAS_ATIVAS_MG,
         tabela=TABELA_INDICADORES,
         avisos=avisos_metodologia(rows) + flags_abaixo_porte(rows),
-        definicoes={"retencao_liquida_proxy_pct": DEFINICAO_RETENCAO},
+        definicoes={**NOTAS_EFICIENCIA, "retencao_liquida_proxy_pct": DEFINICAO_RETENCAO},
     )
     data = Indicators(
         co_entidade=mais_recente["co_entidade"],

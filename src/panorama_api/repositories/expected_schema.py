@@ -143,6 +143,42 @@ _MART_ESCOLA: Final[dict[str, str]] = {
     **{nome: BOOLEAN for nome in FLAGS_MUDANCA},
 }
 
+#: Etapas com ATU/HAD/DSU oficiais do INEP no pivô de `mart_escola_indicadores`.
+_ETAPAS_EFICIENCIA: Final[tuple[str, ...]] = (
+    "creche",
+    "pre",
+    "fund_ai",
+    "fund_af",
+    "med",
+)
+
+#: 38 colunas de eficiência publicadas no `mvp-5`: 16 valores DOUBLE (razão BAS +
+#: ATU/HAD/DSU por etapa) e 22 flags BOOLEAN (3 `possui_*`, 15 `_missing` e as 4
+#: flags D3 da razão). Todas entram na projeção via `_columns(table)` — a API
+#: repassa valor e flag crus, sem cálculo.
+_EFICIENCIA: Final[dict[str, str]] = {
+    "razao_alunos_docente": FLOAT,
+    "possui_atu": BOOLEAN,
+    "possui_had": BOOLEAN,
+    "possui_dsu": BOOLEAN,
+    **{
+        name: tipo
+        for etapa in _ETAPAS_EFICIENCIA
+        for name, tipo in (
+            (f"atu_media_alunos_turma_{etapa}", FLOAT),
+            (f"is_atu_media_alunos_turma_{etapa}_missing", BOOLEAN),
+            (f"had_media_horas_aula_{etapa}", FLOAT),
+            (f"is_had_media_horas_aula_{etapa}_missing", BOOLEAN),
+            (f"dsu_pct_docentes_superior_{etapa}", FLOAT),
+            (f"is_dsu_pct_docentes_superior_{etapa}_missing", BOOLEAN),
+        )
+    },
+    "is_razao_alunos_docente_missing": BOOLEAN,
+    "is_razao_alunos_docente_nao_aplicavel": BOOLEAN,
+    "is_razao_alunos_docente_inconsistente": BOOLEAN,
+    "is_razao_alunos_docente_abaixo_porte": BOOLEAN,
+}
+
 _MART_ESCOLA_INDICADORES: Final[dict[str, str]] = {
     "co_entidade": STRING,
     "nu_ano_censo": INTEGER,
@@ -188,6 +224,7 @@ _MART_ESCOLA_INDICADORES: Final[dict[str, str]] = {
     "rank_crec_mg": INTEGER,
     "flg_entrou_mercado": BOOLEAN,
     "n_etapas_metodologia_incomparavel": INTEGER,
+    **_EFICIENCIA,
 }
 
 _MART_COMPETIDORES: Final[dict[str, str]] = {

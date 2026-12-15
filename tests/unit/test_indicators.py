@@ -2,7 +2,123 @@
 
 from __future__ import annotations
 
+import pytest
+
+from panorama_api.contract import NOTAS_EFICIENCIA
+from panorama_api.repositories.expected_schema import EXPECTED_COLUMNS
+from panorama_api.schemas.indicators import IndicatorItem
 from tests.unit.conftest import competidor_row, indicator_row, school_row
+
+ETAPAS_EFICIENCIA = ("creche", "pre", "fund_ai", "fund_af", "med")
+VALORES_EFICIENCIA = ("razao_alunos_docente",) + tuple(
+    f"{metrica}_{etapa}"
+    for etapa in ETAPAS_EFICIENCIA
+    for metrica in (
+        "atu_media_alunos_turma",
+        "had_media_horas_aula",
+        "dsu_pct_docentes_superior",
+    )
+)
+FLAGS_EFICIENCIA = (
+    "possui_atu",
+    "possui_had",
+    "possui_dsu",
+    "is_razao_alunos_docente_missing",
+    "is_razao_alunos_docente_nao_aplicavel",
+    "is_razao_alunos_docente_inconsistente",
+    "is_razao_alunos_docente_abaixo_porte",
+) + tuple(
+    f"is_{metrica}_{etapa}_missing"
+    for etapa in ETAPAS_EFICIENCIA
+    for metrica in (
+        "atu_media_alunos_turma",
+        "had_media_horas_aula",
+        "dsu_pct_docentes_superior",
+    )
+)
+
+
+@pytest.mark.parametrize("coluna", VALORES_EFICIENCIA)
+def test_valores_de_eficiencia_estao_no_schema_e_no_item(coluna):
+    assert EXPECTED_COLUMNS["mart_escola_indicadores"][coluna] == "FLOAT"
+    assert coluna in IndicatorItem.model_fields
+
+
+@pytest.mark.parametrize("coluna", FLAGS_EFICIENCIA)
+def test_flags_de_eficiencia_estao_no_schema_e_no_item(coluna):
+    assert EXPECTED_COLUMNS["mart_escola_indicadores"][coluna] == "BOOLEAN"
+    assert coluna in IndicatorItem.model_fields
+
+
+def test_item_cobre_exatamente_as_colunas_do_mart_de_indicadores():
+    assert set(IndicatorItem.model_fields) - {"competicao"} == set(
+        EXPECTED_COLUMNS["mart_escola_indicadores"]
+    )
+
+
+def test_razao_null_com_flag_inconsistente_vira_null_e_true(client, repository):
+    repository.indicators = [
+        indicator_row(
+            razao_alunos_docente=None,
+            is_razao_alunos_docente_inconsistente=True,
+        )
+    ]
+    repository.competidores = [competidor_row()]
+
+    item = client.get("/v1/schools/31000001/indicators").json()["data"]["items"][0]
+
+    assert item["razao_alunos_docente"] is None
+    assert item["is_razao_alunos_docente_inconsistente"] is True
+
+
+def test_atu_null_com_flag_missing_null_preserva_null_nunca_false(client, repository):
+    repository.indicators = [
+        indicator_row(
+            atu_media_alunos_turma_creche=None,
+            is_atu_media_alunos_turma_creche_missing=None,
+        )
+    ]
+    repository.competidores = [competidor_row()]
+
+    item = client.get("/v1/schools/31000001/indicators").json()["data"]["items"][0]
+
+    assert item["atu_media_alunos_turma_creche"] is None
+    assert item["is_atu_media_alunos_turma_creche_missing"] is None
+
+
+def test_razao_com_valor_preserva_float_e_flags_d3_false(client, repository):
+    repository.indicators = [
+        indicator_row(
+            razao_alunos_docente=8.75,
+            is_razao_alunos_docente_missing=False,
+            is_razao_alunos_docente_nao_aplicavel=False,
+            is_razao_alunos_docente_inconsistente=False,
+            is_razao_alunos_docente_abaixo_porte=False,
+        )
+    ]
+    repository.competidores = [competidor_row()]
+
+    item = client.get("/v1/schools/31000001/indicators").json()["data"]["items"][0]
+
+    assert item["razao_alunos_docente"] == 8.75
+    assert item["is_razao_alunos_docente_missing"] is False
+    assert item["is_razao_alunos_docente_nao_aplicavel"] is False
+    assert item["is_razao_alunos_docente_inconsistente"] is False
+    assert item["is_razao_alunos_docente_abaixo_porte"] is False
+
+
+def test_meta_definicoes_traz_notas_de_eficiencia_em_toda_resposta(client, repository):
+    repository.indicators = [indicator_row(nu_ano_censo=2025)]
+    repository.competidores = [competidor_row(nu_ano_censo=2025)]
+
+    for params in ({}, {"ano": 2025}):
+        response = client.get("/v1/schools/31000001/indicators", params=params)
+
+        assert response.status_code == 200
+        definicoes = response.json()["meta"]["definicoes"]
+        for chave, texto in NOTAS_EFICIENCIA.items():
+            assert definicoes[chave] == texto
+        assert "retencao_liquida_proxy_pct" in definicoes
 
 
 def test_indicadores_com_competicao(client, repository):
