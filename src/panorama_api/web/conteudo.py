@@ -32,15 +32,14 @@ ROTULO_RETENCAO = "Proxy de retenção líquida (não é taxa de evasão)"
 #: Posições de **crescimento** da série (`rank_crec_municipio`/`rank_crec_mg`).
 #: `crec` é abreviação de *crescimento* (`crescimento_yoy_pct`), não de creche —
 #: lida como "creche", a linha exibia posição de creche para escola sem creche
-#: nenhuma (escola 31005371, `qt_mat_creche = 0`). O parêntese fixa a direção:
-#: 1.º é a escola que **mais cresceu**, não a de maior matrícula.
+#: nenhuma (escola 31005371, `qt_mat_creche = 0`). Literais do protótipo 15/12
+#: (`app.js` do design): o sentido "1.º = maior crescimento" vive no `<small>`
+#: de cada linha, não no rótulo.
 ROTULO_POSICAO_CRESCIMENTO_MUNICIPIO = (
-    "Posição por crescimento anual da matrícula no município "
-    "(1.º = maior crescimento ano a ano)"
+    "Posição por crescimento anual da matrícula no município"
 )
 ROTULO_POSICAO_CRESCIMENTO_MG = (
-    "Posição por crescimento anual da matrícula em Minas Gerais "
-    "(1.º = maior crescimento ano a ano)"
+    "Posição por crescimento anual da matrícula em Minas Gerais"
 )
 
 #: Definição visível da concorrência na ficha, literal ao protótipo
@@ -76,15 +75,10 @@ MOTIVO_SECAO_COMPETIDORES = (
     "matrícula da educação básica observada no município e ano."
 )
 
-#: Título da seção que virou rota própria na ficha (spec §2.2). O mesmo texto é o
-#: item do subnav e o `<h1>`/trilha da rota `/app/escolas/{id}/concorrencia`.
-TITULO_SECAO_CONCORRENCIA = "Indicadores e concorrência"
-#: Rótulo do item de volta no subnav de seções.
+#: Rótulo do item de visão geral no subnav de seções.
 ROTULO_VISAO_GERAL = "Visão geral"
 #: Linha de orientação por âncoras dentro da própria página (sem JS).
 TEXTO_NESTA_PAGINA = "Nesta página:"
-#: Volta oferecida pela rota de concorrência quando a seção não se aplica.
-TEXTO_VOLTAR_VISAO_GERAL = "Voltar para a Visão geral"
 
 #: Nota da Visão geral quando a seção de indicadores não existe para a escola.
 #: A decisão é tomada sem consulta, pelo item mais recente da série de `history`.
@@ -359,12 +353,10 @@ __all__ = [
     "TEXTO_ABAIXO_PORTE",
     "TEXTO_NESTA_PAGINA",
     "TEXTO_OFERTA_DESCONHECIDA",
-    "TEXTO_VOLTAR_VISAO_GERAL",
     "TITULO_COMPARACAO",
     "TITULO_GRUPO_ETAPAS",
     "TITULO_GRUPO_MODALIDADES",
     "TITULO_GRUPO_TOTAL",
-    "TITULO_SECAO_CONCORRENCIA",
     "UNIVERSOS",
     "anos_publicados",
     "rotulo_etapa",

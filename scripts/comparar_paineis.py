@@ -48,8 +48,8 @@ ESPERADO = {
     "/app/escolas/31005371": [
         "Série de matrículas",
         "Oferta por etapa",
-        "Rendimento",
         "Posição no município",
+        "Rendimento",
         "Ranking municipal por matrícula",
     ],
     "/app/mercados/3106200": [

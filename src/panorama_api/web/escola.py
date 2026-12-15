@@ -29,8 +29,8 @@ from markupsafe import Markup
 from panorama_api.contract import Etapa
 from panorama_api.schemas.common import Meta
 from panorama_api.schemas.competitors import Competicao
-from panorama_api.schemas.indicators import IndicatorItem, IndicatorsResponse
-from panorama_api.schemas.schools import HistoryItem, HistoryResponse, School
+from panorama_api.schemas.indicators import IndicatorItem
+from panorama_api.schemas.schools import HistoryItem, HistoryResponse
 from panorama_api.web import PREFIXO_WEB
 from panorama_api.web.conteudo import (
     DEFINICAO_CONCORRENCIA,
@@ -44,7 +44,6 @@ from panorama_api.web.conteudo import (
     MOTIVO_SECAO_ESCOLA_PUBLICA,
     MOTIVO_SECAO_INDICADORES,
     MOTIVO_SEM_ANO_COMUM,
-    MOTIVO_SEM_COMPARACAO,
     NAO_SE_APLICA,
     NOTA_GRUPO_ETAPAS,
     NOTA_GRUPO_MODALIDADES,
@@ -52,15 +51,12 @@ from panorama_api.web.conteudo import (
     ROTULO_COMPARAR_ENTRADA,
     ROTULO_POSICAO_CRESCIMENTO_MG,
     ROTULO_POSICAO_CRESCIMENTO_MUNICIPIO,
-    ROTULO_RETENCAO,
     ROTULO_VISAO_GERAL,
     TEXTO_NESTA_PAGINA,
-    TEXTO_VOLTAR_VISAO_GERAL,
     TITULO_COMPARACAO,
     TITULO_GRUPO_ETAPAS,
     TITULO_GRUPO_MODALIDADES,
     TITULO_GRUPO_TOTAL,
-    TITULO_SECAO_CONCORRENCIA,
     UNIVERSOS,
     rotulo_etapa,
     traduzir_aviso,
@@ -116,6 +112,11 @@ class CampoRendimento(NamedTuple):
     rotulo: str
     campo: str
     flag: str
+
+    @property
+    def chave(self) -> str:
+        """Chave da coluna no `data-campo` do protótipo (`tx_*` sem o prefixo)."""
+        return self.campo.removeprefix("tx_")
 
 
 #: Matrícula por etapa na ordem do contrato.
@@ -173,11 +174,11 @@ GRUPOS_ETAPAS: tuple[GrupoEtapas, ...] = (
 )
 
 #: Rendimento por ano. Nenhum rótulo é "evasão": `tx_aband_*` é taxa de
-#: abandono e o proxy de retenção tem rótulo próprio
-#: (`conteudo.ROTULO_RETENCAO`).
+#: abandono e o proxy de retenção tem rótulo próprio na nota de método.
+#: Rótulos literais do protótipo 15/12 (`panorama-escola-escola.html:116-121`).
 RENDIMENTO: tuple[CampoRendimento, ...] = (
     CampoRendimento(
-        "Aprovação — fundamental (total)", "tx_aprov_fund_t", "is_tx_aprov_fund_t_missing"
+        "Aprovação — fund. (total)", "tx_aprov_fund_t", "is_tx_aprov_fund_t_missing"
     ),
     CampoRendimento(
         "Aprovação — anos iniciais", "tx_aprov_fund_ai", "is_tx_aprov_fund_ai_missing"
@@ -189,22 +190,13 @@ RENDIMENTO: tuple[CampoRendimento, ...] = (
         "Aprovação — ensino médio", "tx_aprov_med_t", "is_tx_aprov_med_t_missing"
     ),
     CampoRendimento(
-        "Reprovação — fundamental (total)",
+        "Reprovação — fund. (total)",
         "tx_reprov_fund_t",
         "is_tx_reprov_fund_t_missing",
     ),
     CampoRendimento(
-        "Abandono — fundamental (total)", "tx_aband_fund_t", "is_tx_aband_fund_t_missing"
+        "Abandono — fund. (total)", "tx_aband_fund_t", "is_tx_aband_fund_t_missing"
     ),
-)
-
-#: Concorrentes com matrícula observada por etapa (mesmo município e ano).
-CONCORRENTES_POR_ETAPA: tuple[tuple[Etapa, str], ...] = (
-    ("creche", "n_concorrentes_creche_xself"),
-    ("pre", "n_concorrentes_pre_xself"),
-    ("fund_ai", "n_concorrentes_fund_ai_xself"),
-    ("fund_af", "n_concorrentes_fund_af_xself"),
-    ("med", "n_concorrentes_med_xself"),
 )
 
 #: Dimensões do gráfico da série (SVG inline, gerado no servidor).
@@ -664,93 +656,6 @@ def rendimento_por_ano(items: Sequence[HistoryItem]) -> list[dict[str, Any]]:
     ]
 
 
-def contexto_indicadores(item: IndicatorItem | None) -> list[dict[str, Any]]:
-    """Indicadores do ano mais recente da mart de privadas ativas.
-
-    O proxy de retenção entra com o rótulo canônico (`ROTULO_RETENCAO`), que
-    declara explicitamente que a métrica **não é** taxa de evasão.
-    """
-    if item is None:
-        return []
-
-    def linha(rotulo: str, valor: Any, *, unidade: str = "") -> dict[str, Any]:
-        return {"rotulo": rotulo, "valor": valor, "motivo": None, "unidade": unidade}
-
-    linhas = [
-        {
-            "rotulo": "Matrícula — educação básica",
-            "valor": item.qt_mat_bas,
-            "motivo": _motivo(item.is_qt_mat_bas_missing, "is_qt_mat_bas_missing"),
-            "unidade": "",
-        },
-        linha("Matrícula — ano anterior (proxy de série)", item.prev_qt_mat_bas),
-        linha("Crescimento ano a ano", item.crescimento_yoy_pct, unidade="%"),
-        linha("Saldo da série de matrículas", item.saldo_serie_matriculas),
-        linha(
-            ROTULO_RETENCAO, item.retencao_liquida_proxy_pct, unidade="%"
-        ),
-    ]
-    if item.ano_ini_cagr is not None and item.ano_fim_cagr is not None:
-        linhas.append(
-            linha(
-                f"CAGR da série ({item.ano_ini_cagr}–{item.ano_fim_cagr})",
-                item.cagr_pct,
-                unidade="%",
-            )
-        )
-    else:
-        linhas.append(linha("CAGR da série", item.cagr_pct, unidade="%"))
-    linhas += [
-        linha(
-            "Participação na matrícula privada do município",
-            item.share_privado_pct,
-            unidade="%",
-        ),
-        linha(
-            "Participação na matrícula total do município",
-            item.share_total_pct,
-            unidade="%",
-        ),
-        # `rank_crec_*` são posições por **crescimento** da matrícula
-        # (`crescimento_yoy_pct`), não por matrícula: a posição municipal por
-        # matrícula BAS vem de `/competitors`, em seção própria. O sufixo ".º"
-        # é o ordinal da posição; `null` continua "sem dado", nunca 0.º.
-        linha(
-            ROTULO_POSICAO_CRESCIMENTO_MUNICIPIO,
-            item.rank_crec_municipio,
-            unidade=".º",
-        ),
-        linha(ROTULO_POSICAO_CRESCIMENTO_MG, item.rank_crec_mg, unidade=".º"),
-    ]
-    return linhas
-
-
-def contexto_competicao(item: Competicao | None, *, ano: int | None) -> dict[str, Any] | None:
-    """Posição municipal do **mesmo ano** dos indicadores (spec §5.2).
-
-    A linha de `mart_competidores` vem dentro do item de indicadores: não existe
-    segunda leitura da mart nem chamada a `/competitors` para montar esta seção.
-    ``item is None`` é ausência de comparação naquele ano — a tela mostra
-    "sem dado" com o motivo (`MOTIVO_SEM_COMPARACAO`), nunca 0.
-    """
-    if item is None:
-        return None
-    return {
-        "ano": ano,
-        "rank": item.rank_mat_bas_municipio,
-        "n_concorrentes": item.n_concorrentes_privados_municipio,
-        "n_com_matricula": item.n_concorrentes_com_matricula_bas,
-        "por_etapa": [
-            {"rotulo": rotulo_etapa(etapa), "valor": getattr(item, campo)}
-            for etapa, campo in CONCORRENTES_POR_ETAPA
-        ],
-        "lider": item.lider_no_entidade,
-        "lider_matricula": item.lider_qt_mat_bas,
-        "gap": item.gap_mat_bas_para_lider,
-    }
-
-
-
 def resumo_meta(meta: Meta) -> dict[str, Any]:
     """Recorte obrigatório de toda tela: ano, etapa, universo, fonte e avisos."""
     return {
@@ -768,9 +673,8 @@ def resumo_meta(meta: Meta) -> dict[str, Any]:
     }
 
 
-#: Ativo/identificador de cada seção da ficha no subnav (spec §2.2).
+#: Ativo/identificador da seção inicial da ficha no subnav.
 VISAO_GERAL = "visao_geral"
-CONCORRENCIA = "concorrencia"
 
 
 def motivo_concorrencia_nao_se_aplica(
@@ -838,16 +742,15 @@ def itens_subnav(
     *,
     cabecalho: Mapping[str, Any],
     ativo: str,
-    mostra_concorrencia: bool,
 ) -> list[dict[str, Any]]:
-    """Itens do subnav de seções da ficha — âncoras na **mesma** página (V2).
+    """Itens do subnav de seções da ficha — âncoras na **mesma** página.
 
-    A ficha e os indicadores viraram uma única página (card V2 `t_cbd54a92`):
-    o subnav aponta para as âncoras internas ``#resumo`` e ``#concorrencia`` em
-    vez de rotas separadas. "Indicadores e concorrência" só entra quando a seção
-    existe para a escola (`mostra_concorrencia`); o link de saída para o mercado
-    acompanha o município. ``ativo`` é mantido por compatibilidade da assinatura
-    (as duas âncoras vivem na mesma tela).
+    A ficha é uma página só: o subnav aponta para a âncora interna ``#resumo``
+    e leva ao mercado do município. As seções das telas seguintes ganham item
+    junto com a própria âncora (V9), para nunca existir âncora morta; o antigo
+    item "Indicadores e concorrência" saiu na V9 (`#concorrencia` continua
+    sendo o id da seção "Posição no município"). ``ativo`` é mantido por
+    compatibilidade da assinatura.
     """
     itens: list[dict[str, Any]] = [
         {
@@ -857,15 +760,6 @@ def itens_subnav(
             "classe": "",
         }
     ]
-    if mostra_concorrencia:
-        itens.append(
-            {
-                "rotulo": TITULO_SECAO_CONCORRENCIA,
-                "href": "#concorrencia",
-                "ativo": False,
-                "classe": "",
-            }
-        )
     if cabecalho["co_municipio"]:
         itens.append(
             {
@@ -882,13 +776,12 @@ def itens_subnav(
 
 
 def contexto_visao_geral(*, historico: HistoryResponse) -> dict[str, Any]:
-    """Contexto da **Visão geral** — tudo sai da série de `history` (1 consulta).
+    """Contexto da **Visão geral** — a parte da ficha que sai de `history`.
 
-    Indicadores e comparação municipal não vivem mais aqui: a rota própria
-    (`/app/escolas/{id}/concorrencia`) é quem consulta as marts privadas. Quando
-    a escola está fora do universo de privadas ativas, a página explica a
-    ausência da seção sem gastar consulta — a decisão sai do item mais recente
-    da série.
+    A série, a oferta e o rendimento saem daqui; KPIs, posição e ranking são
+    agregados pela rota depois da consulta de indicadores. Quando a escola está
+    fora do universo de privadas ativas, a página explica a ausência da seção
+    sem gastar consulta — a decisão sai do item mais recente da série.
     """
     itens: list[HistoryItem] = list(historico.data.items)
     recente = item_mais_recente(itens)
@@ -906,11 +799,7 @@ def contexto_visao_geral(*, historico: HistoryResponse) -> dict[str, Any]:
             f"{PREFIXO_WEB}/comparar?escolas={cabecalho['co_entidade']}"
         ),
         "rotulo_comparar": ROTULO_COMPARAR_ENTRADA,
-        "subnav_itens": itens_subnav(
-            cabecalho=cabecalho,
-            ativo=VISAO_GERAL,
-            mostra_concorrencia=privada_ativa,
-        ),
+        "subnav_itens": itens_subnav(cabecalho=cabecalho, ativo=VISAO_GERAL),
         "itens": itens,
         "recente": recente,
         "ano_inicial": min((item.nu_ano_censo for item in itens), default=None),
@@ -923,7 +812,9 @@ def contexto_visao_geral(*, historico: HistoryResponse) -> dict[str, Any]:
         "serie": serie_matriculas(itens),
         "etapas": etapas_do_ano(recente) if recente is not None else [],
         "rendimento": rendimento_por_ano(itens),
-        "colunas_rendimento": [campo.rotulo for campo in RENDIMENTO],
+        "campos_rendimento": [
+            {"rotulo": campo.rotulo, "chave": campo.chave} for campo in RENDIMENTO
+        ],
         # Nota fixa quando a seção de indicadores não existe para a escola.
         "motivo_concorrencia": (
             None if privada_ativa else motivo_concorrencia_nao_se_aplica(recente)
@@ -932,108 +823,6 @@ def contexto_visao_geral(*, historico: HistoryResponse) -> dict[str, Any]:
         "nao_se_aplica_titulo": NAO_SE_APLICA,
         "meta": resumo_meta(historico.meta),
         "texto_oferta_desconhecida": EXPLICACAO_OFERTA_DESCONHECIDA,
-    }
-
-
-def contexto_concorrencia(*, indicadores: IndicatorsResponse) -> dict[str, Any]:
-    """Contexto de **Indicadores e concorrência** (fonte única: indicadores).
-
-    A comparação municipal vem da própria resposta de indicadores
-    (`items[-1].competicao`, alimentada por `mart_competidores` no mesmo
-    ano) — nenhuma segunda leitura da mart. Sem essa linha no ano mais recente,
-    a seção mostra "sem dado" e o motivo fixo, nunca 0 (AGENTS.md §6).
-    """
-    itens = list(indicadores.data.items)
-    recente = item_mais_recente(itens)
-    ano = recente.nu_ano_censo if recente is not None else None
-    competicao = contexto_competicao(
-        recente.competicao if recente is not None else None, ano=ano
-    )
-    cabecalho = _campos_do_cabecalho(indicadores.data)
-
-    return {
-        "escola": indicadores.data,
-        "cabecalho": cabecalho,
-        "sem_nome": f"Escola {cabecalho['co_entidade']}",
-        "migalhas": _migalhas(
-            cabecalho,
-            href_escola=f"{PREFIXO_WEB}/escolas/{cabecalho['co_entidade']}",
-            ultimo=TITULO_SECAO_CONCORRENCIA,
-        ),
-        "subnav_itens": itens_subnav(
-            cabecalho=cabecalho, ativo=CONCORRENCIA, mostra_concorrencia=True
-        ),
-        "nao_se_aplica": False,
-        "ano_indicadores": ano,
-        "indicadores": contexto_indicadores(recente),
-        "competicao": competicao,
-        "motivo_sem_comparacao": (
-            None
-            if competicao is not None
-            else (
-                MOTIVO_SEM_COMPARACAO.format(ano=ano)
-                if ano is not None
-                else MOTIVO_SECAO_COMPETIDORES
-            )
-        ),
-        "meta_indicadores": resumo_meta(indicadores.meta),
-        "definicao_concorrencia": DEFINICAO_CONCORRENCIA,
-        "texto_abaixo_porte": EXPLICACAO_ABAIXO_PORTE,
-        "aviso_abaixo_porte": AVISO_ABAIXO_PORTE in indicadores.meta.avisos,
-        "nao_se_aplica_titulo": NAO_SE_APLICA,
-        "titulo_secao": TITULO_SECAO_CONCORRENCIA,
-    }
-
-
-def contexto_concorrencia_nao_se_aplica(
-    *, co_entidade: str, escola: School | None
-) -> dict[str, Any]:
-    """Contexto da rota de concorrência quando a seção não se aplica (200).
-
-    O 404 de **universo** do `/v1` é estado legítimo: a página diz "não se
-    aplica", explica o motivo e oferece a volta para a Visão geral. `escola`
-    ausente (nada além do código INEP) mantém o cabeçalho como
-    ``Escola {co_entidade}``.
-
-    `escola` presente e **privada ativa** significa que o universo está certo e
-    o que falta é a linha da mart de indicadores: o motivo é
-    ``MOTIVO_SECAO_INDICADORES``, nunca ``MOTIVO_FORA_DO_UNIVERSO_PRIVADO``.
-    """
-    dados_escola: dict[str, Any] = {
-        "co_entidade": co_entidade,
-        "no_entidade": None,
-        "co_municipio": None,
-        "no_municipio": None,
-    }
-    motivo = MOTIVO_SECAO_INDICADORES
-    if escola is not None:
-        dados_escola.update(_campos_do_cabecalho(escola))
-        motivo = motivo_concorrencia_nao_se_aplica(
-            escola, padrao=MOTIVO_SECAO_INDICADORES
-        )
-
-    return {
-        "escola": None,
-        "cabecalho": dados_escola,
-        "sem_nome": f"Escola {co_entidade}",
-        "migalhas": _migalhas(
-            dados_escola,
-            href_escola=f"{PREFIXO_WEB}/escolas/{co_entidade}",
-            ultimo=TITULO_SECAO_CONCORRENCIA,
-        ),
-        "subnav_itens": itens_subnav(
-            cabecalho=dados_escola, ativo=CONCORRENCIA, mostra_concorrencia=True
-        ),
-        "nao_se_aplica": True,
-        "motivo": motivo,
-        "href_visao_geral": f"{PREFIXO_WEB}/escolas/{co_entidade}",
-        "texto_voltar": TEXTO_VOLTAR_VISAO_GERAL,
-        "nao_se_aplica_titulo": NAO_SE_APLICA,
-        "titulo_secao": TITULO_SECAO_CONCORRENCIA,
-        "indicadores": [],
-        "competicao": None,
-        "motivo_sem_comparacao": None,
-        "meta_indicadores": None,
     }
 
 
@@ -1284,12 +1073,9 @@ def contexto_comparacao(
 
 
 __all__ = [
-    "CONCORRENCIA",
     "VISAO_GERAL",
     "contexto_comparacao",
-    "contexto_concorrencia",
     "contexto_concorrencia_na_ficha",
-    "contexto_concorrencia_nao_se_aplica",
     "contexto_visao_geral",
     "etapas_comparadas",
     "item_mais_recente",

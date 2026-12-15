@@ -14,13 +14,15 @@ repositório fake):
 * as colunas ordenáveis têm `data-tipo="numero"` e cada célula delas carrega
   `data-valor` com o valor **bruto** (ponto decimal), nunca o texto formatado
   (`1.234,5` não é número em JavaScript);
-* célula sem dado: `data-valor=""` e continua exibindo "sem dado" — ausência
-  nunca vira zero;
+* células sem dado: `data-valor=""` e `<span class="sem-dado" title="…">sem dado</span>`
+  — ausência nunca vira zero;
+* o SSR do Rendimento já traz o `<button type="button">` com o `<span>` da seta
+  (literal do protótipo 15/12, V9-E1); o `app.js` só liga o clique. Fora dele,
+  nenhum `<th>` do servidor carrega botão (exceto a busca, que ordena no
+  servidor);
 * linhas `data-fixa` (cabeçalho de grupo e total oficial) marcadas para o JS
   não as mover;
-* nenhum `<button>` no HTML do servidor dentro de `<th>` (o botão nasce no JS,
-  que é progressive enhancement) e nenhum `aria-sort` onde a ordem inicial não
-  é de coluna (T2); `aria-sort="ascending"` só no Ano de T3.
+* `aria-sort="ascending"` só no Ano de T3.
 """
 
 from __future__ import annotations
@@ -256,16 +258,33 @@ def test_composicao_valores_formatados_e_sem_dado(mercado_html: str) -> None:
 def test_t3_ordena_ano_e_cada_taxa_e_declara_a_ordem_inicial(ficha: str) -> None:
     atributos, corpo = _tabela(ficha, LEGENDA_T3)
 
+    assert 'class="tabela tabela--rendimento"' in atributos
+    assert 'id="tabela-rendimento"' in atributos
     assert "data-ordenavel" in atributos
     # Ordem inicial cronológica: o servidor já diz isso (verdade sem JS).
-    assert '<th scope="col" data-tipo="numero" aria-sort="ascending">Ano</th>' in corpo
-    for rotulo in (
-        "Aprovação — fundamental (total)",
-        "Aprovação — anos iniciais",
-        "Reprovação — fundamental (total)",
-        "Abandono — fundamental (total)",
-    ):
-        assert f'<th scope="col" data-tipo="numero">{rotulo}</th>' in corpo, rotulo
+    assert (
+        '<th scope="col" class="ordenavel num" data-campo="ano" '
+        'aria-sort="ascending" data-tipo="numero"><button type="button">Ano '
+        '<span aria-hidden="true"></span></button></th>'
+    ) in corpo
+    colunas = (
+        ("aprov_fund_t", "Aprovação — fund. (total)"),
+        ("aprov_fund_ai", "Aprovação — anos iniciais"),
+        ("aprov_fund_af", "Aprovação — anos finais"),
+        ("aprov_med_t", "Aprovação — ensino médio"),
+        ("reprov_fund_t", "Reprovação — fund. (total)"),
+        ("aband_fund_t", "Abandono — fund. (total)"),
+    )
+    for chave, rotulo in colunas:
+        esperado = (
+            f'<th scope="col" class="ordenavel num" data-campo="{chave}" '
+            f'data-tipo="numero"><button type="button">{rotulo} '
+            '<span aria-hidden="true"></span></button></th>'
+        )
+        assert esperado in corpo, rotulo
+    # Nenhum rótulo antigo (longo) sobrevive na tabela.
+    assert "fundamental (total)" not in corpo
+    assert "Abandono — fundamental" not in corpo
 
 
 def test_t3_cada_celula_tem_o_valor_bruto_e_ausencia_vazia(ficha: str) -> None:
@@ -276,7 +295,12 @@ def test_t3_cada_celula_tem_o_valor_bruto_e_ausencia_vazia(ficha: str) -> None:
     assert _valores(celulas) == ["2024", "87.5", "", "", "", "", ""]
     assert 'data-valor="2024"' in celulas[0][1]
     assert celulas[1][2] == "87,5%"
-    assert celulas[2][2].startswith("sem dado")
+    # Ausência é o marcador literal do protótipo, no `data-valor=""`.
+    assert celulas[2][2] == (
+        '<span class="sem-dado" title="indicador não publicado para este ano">'
+        "sem dado</span>"
+    )
+    assert 'class="num metrica"' in celulas[1][1]
 
     _atributos_2025, celulas = _linha_de(linhas, "2025")
     assert _valores(celulas)[:3] == ["2025", "91.25", "88.0"]
@@ -339,15 +363,31 @@ def test_so_as_tabelas_do_card_ordenam(paginas: dict[str, str]) -> None:
 # -- progressive enhancement: o botão e o `aria-sort` são do JS --------------
 
 
-def test_servidor_nao_renderiza_botao_dentro_de_th(paginas: dict[str, str]) -> None:
-    # A busca é exceção deliberada (card V6-P4 `t_6a9f6b6f`): a ordenação dela
-    # é do servidor (GET `ordem`/`direcao`), então o `th.ordenavel > button`
-    # literal do protótipo vem no SSR — travado em `test_web_busca.py`.
+def test_servidor_renderiza_o_botao_do_rendimento_e_nada_alem_dele(
+    paginas: dict[str, str],
+) -> None:
+    """O Rendimento traz o `<button>` literal do protótipo (V9-E1); o resto não.
+
+    A busca é exceção deliberada (card V6-P4 `t_6a9f6b6f`): a ordenação dela é
+    do servidor (GET `ordem`/`direcao`). Aqui ficam travados o literal no
+    Rendimento e a ausência de botão em qualquer outro `<th>`.
+    """
+    _, corpo = _tabela(paginas["ficha"], LEGENDA_T3)
+    cabecalho = corpo.split("</thead>")[0]
+    assert cabecalho.count('<button type="button">') == 7
+    assert cabecalho.count('<span aria-hidden="true"></span></button>') == 7
+
     for nome, html in paginas.items():
-        if nome == "busca":
+        if nome in ("busca", "ficha", "concorrencia"):
             continue
         for celula in re.finditer(r"<th\b[^>]*>(.*?)</th>", html, re.S):
-            assert "<button" not in celula.group(1), f"{nome}: botão no <th> do servidor"
+            assert "<button" not in celula.group(1), f"{nome}: botão no <th>"
+    # Fora da tabela de Rendimento, a ficha não tem botão dentro de `<th>`.
+    sem_rendimento = re.sub(
+        r'<table\b[^>]*id="tabela-rendimento".*?</table>', "", paginas["ficha"], flags=re.S
+    )
+    for celula in re.finditer(r"<th\b[^>]*>(.*?)</th>", sem_rendimento, re.S):
+        assert "<button" not in celula.group(1), "ficha: botão fora do Rendimento"
 
 
 # -- filtro do valor bruto ---------------------------------------------------
