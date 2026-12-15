@@ -38,7 +38,7 @@ APP_CSS = STATIC / "app.css"
 #: `sha256` dos arquivos do design (`panorama-design/assets/css/`) no commit
 #: da sincronização. Trocar o design = trocar estas constantes + os arquivos,
 #: num commit só de sincronização.
-SHA_PROTOTIPO = "63aedfc25270cd581213d46bb7c4cd86ee459b6ca49c656a74a73918f441ea2f"
+SHA_PROTOTIPO = "fc125098a390feeb63535740dfc899eb37d8df5672f5a5b0e1659c71d2b7b781"
 SHA_PROTOTIPO_TELAS = (
     "d281970bb02741a06e5336379b4e13e3da1528b7812e2f52f671f043d1c46605"
 )

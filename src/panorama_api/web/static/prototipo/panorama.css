@@ -950,12 +950,106 @@ th.ordenavel[aria-sort] button span { opacity: 1; color: var(--accent); }
 /* tabelas curtas não precisam de largura mínima */
 table.tabela.tabela--compacta { min-width: 0; }
 
+/* ---------- ficha da escola: eficiência, mudanças, localização e cadastro ---------- */
+.presenca {
+  margin: 0 0 var(--space-5);
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raise);
+  border: 1px solid var(--border-soft);
+}
+.presenca__titulo {
+  margin: 0 0 10px;
+  font-family: var(--font-mono); font-size: 10px; font-weight: 500;
+  letter-spacing: .09em; text-transform: uppercase; color: var(--fg-2);
+}
+.presenca__titulo small { font-family: var(--font-body); font-size: 11px; letter-spacing: 0; text-transform: none; color: var(--muted-strong); }
+.presenca__lista { display: flex; flex-wrap: wrap; gap: 10px var(--space-6); margin: 0; padding: 0; list-style: none; }
+.presenca__lista li { display: inline-flex; align-items: center; gap: 9px; font-size: var(--text-sm); }
+.presenca__nome { font-weight: 600; color: var(--fg); }
+
+table.tabela--rendimento { min-width: 860px; }
+table.tabela--rendimento thead th { white-space: normal; line-height: 1.3; }
+table.tabela--rendimento th.ordenavel button { white-space: normal; line-height: 1.3; text-align: right; }
+table.tabela--rendimento tbody th { font-family: var(--font-mono); font-size: 13px; font-weight: 500; white-space: nowrap; }
+table.tabela--eficiencia { min-width: 720px; }
+table.tabela--eficiencia thead th { white-space: normal; line-height: 1.3; }
+table.tabela--eficiencia thead th small { display: block; font-family: var(--font-body); font-size: 10px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted-strong); margin-top: 2px; }
+table.tabela--eficiencia tbody th { font-weight: 600; }
+table.tabela--eficiencia tr.linha-bas { background: color-mix(in oklab, var(--accent) 5%, var(--surface)); }
+table.tabela--eficiencia tr.linha-bas th { color: var(--ink-accent); }
+table.tabela--mudancas { min-width: 820px; }
+table.tabela--mudancas tbody th { font-family: var(--font-mono); font-size: 13px; font-weight: 500; }
+
+.estado {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: var(--text-sm); white-space: nowrap; line-height: 1.3;
+}
+.estado__marca { font-size: 11px; font-weight: 600; }
+.estado[data-estado="valor"] { font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; color: var(--fg); }
+.estado[data-estado="sem-dado"] { color: var(--muted-strong); font-style: italic; }
+.estado[data-estado="sem-dado"] .estado__marca { font-style: normal; }
+.estado[data-estado="nao-aplicavel"],
+.estado[data-estado="abaixo-porte"] { color: var(--muted-strong); }
+.estado[data-estado="inconsistente"] { color: color-mix(in oklab, var(--warn), black 24%); font-weight: 600; }
+
+.flag { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); white-space: nowrap; }
+.flag__marca { font-size: 11px; }
+.flag[data-estado="mudou"] { color: var(--ink-accent); font-weight: 600; }
+.flag[data-estado="igual"] { color: var(--fg-2); }
+.flag[data-estado="sem-base"] { color: var(--muted-strong); font-style: italic; }
+
+.legenda-estados {
+  display: flex; flex-wrap: wrap; gap: 8px var(--space-6);
+  margin: var(--space-4) 0 0; padding: 0; list-style: none;
+  font-size: var(--text-xs); color: var(--muted-strong); line-height: 1.5;
+}
+.legenda-estados li { display: inline-flex; align-items: baseline; gap: 6px; }
+
+.grupos-oferta--duas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.grupo-oferta dd.cad-dd {
+  font-family: var(--font-body); font-size: 13px; text-align: right;
+  overflow-wrap: anywhere; white-space: normal; max-width: 32ch;
+}
+.grupo-oferta dd.cad-dd .sem-dado { font-size: 12px; }
+
+.localizacao { display: grid; grid-template-columns: 1.15fr .85fr; gap: var(--space-6); align-items: start; }
+.localizacao__acao {
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raise);
+  border: 1px solid var(--border-soft);
+}
+.localizacao__rotulo {
+  margin: 0; font-family: var(--font-mono); font-size: 10px; font-weight: 500;
+  letter-spacing: .09em; text-transform: uppercase; color: var(--fg-2);
+}
+.localizacao__coord { margin: 0; font-size: var(--text-base); color: var(--fg); }
+.localizacao__nota { margin: 0; font-size: var(--text-xs); color: var(--muted-strong); line-height: 1.55; }
+.localizacao__acao .aviso { width: 100%; }
+
+.painel--reservado .slots-reservados { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.slot-reservado {
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  padding: 16px 18px;
+  background: var(--surface-raise);
+}
+.slot-reservado__selo {
+  margin: 0 0 6px; font-family: var(--font-mono); font-size: 10px; font-weight: 500;
+  letter-spacing: .09em; text-transform: uppercase; color: color-mix(in oklab, var(--warn), black 22%);
+}
+.slot-reservado h3 { margin: 0 0 6px; font-family: var(--font-display); font-size: var(--text-lg); font-weight: 600; }
+.slot-reservado p { margin: 0; font-size: var(--text-sm); color: var(--fg-2); line-height: 1.55; }
+
 /* ---------- responsivo ---------- */
 @media (max-width: 1100px) {
   .filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .filtros--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); }
   .duas-col, .duas-col--iguais { grid-template-columns: 1fr; }
+  .grupos-oferta--duas, .localizacao, .painel--reservado .slots-reservados { grid-template-columns: 1fr; }
   .rodape-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
