@@ -8,7 +8,7 @@ review. Os limites, em bytes:
 |---|---|---|
 | HTML de `/` | 65.536 B | 14.336 B |
 | CSS total nas demais telas (3 stylesheets) | 66.560 B | 16.384 B |
-| CSS total em `/` (4 stylesheets) | 88.064 B | 21.504 B |
+| CSS total em `/` (4 stylesheets) | 94.208 B | 22.528 B |
 
 O teto de `/` subiu no V5 (`t_e42049c1`): o `landing.css` agora é o do
 protótipo verbatim (26.679 B) mais a seção de `:nth-child()` que substitui
@@ -83,10 +83,12 @@ LIMITE_HTML_GZIP = 14_336
 LIMITE_CSS_BRUTO = 66_560
 LIMITE_CSS_GZIP = 16_384
 #: Teto do CSS **da landing**: revisto no V5 (`t_e42049c1`) para o peso do
-#: design verbatim + a seção de `:nth-child()` (medido 83.981 B brutos /
-#: 20.078 B em gzip, tetos com folga em 86/21 KB).
-LIMITE_CSS_LANDING_BRUTO = 88_064
-LIMITE_CSS_LANDING_GZIP = 21_504
+#: design verbatim + a seção de `:nth-child()` e de novo no V9-E0
+#: (`t_7367219a`) quando o `panorama.css` do protótipo 15/12 foi ressincronizado
+#: byte a byte (+94 linhas de regras da ficha da escola; medido 92.164 B
+#: brutos / 21.873 B em gzip, tetos com folga em 92/22 KB).
+LIMITE_CSS_LANDING_BRUTO = 94_208
+LIMITE_CSS_LANDING_GZIP = 22_528
 #: Orçamento da foto da landing (P4): 1 WebP 960×540 de até 80 KB, e nenhuma
 #: outra imagem no HTML de `/` (o teste de `<img>` continua abaixo).
 LIMITE_IMAGEM_BRUTOS = 81_920

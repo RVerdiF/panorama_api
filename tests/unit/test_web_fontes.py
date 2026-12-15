@@ -163,11 +163,19 @@ def test_referencias_relativas_do_prototipo_resolvem_para_hash_sem_404():
     em_disco = (STATIC_DIR / "prototipo" / "panorama.css").read_bytes()
     assert b"../fonts/" in em_disco, "o arquivo vendorizado deve seguir intacto"
 
+    fontes_no_css = set(
+        re.findall(r'url\("(/app/static/[0-9a-f]{12}-[a-z0-9-]+\.woff2)"\)', css)
+    )
+    # Exatamente as 6 fontes do protótipo, cada uma resolvida pelo registro
+    # para a URL pública com hash (o mesmo `url(nome)` que o AssetRegistry
+    # devolve para cada arquivo de `static/fonts/`).
+    assert len(fontes_no_css) == 6, sorted(fontes_no_css)
+    for nome in ARQUIVOS_ESPERADOS:
+        assert registro.url(nome) in fontes_no_css, nome
+
     app = create_app(settings=_settings(), repository=FakeRepository())
     with TestClient(app) as cliente:
-        for fonte in sorted(
-            set(re.findall(r'url\\("(/app/static/[0-9a-f]{12}-[a-z0-9-]+\\.woff2)"\\)', css))
-        ):
+        for fonte in sorted(fontes_no_css):
             resposta = cliente.get(fonte)
             assert resposta.status_code == 200, fonte
             assert resposta.headers["cache-control"] == (
