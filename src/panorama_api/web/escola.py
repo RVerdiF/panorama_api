@@ -22,7 +22,9 @@ Duas decisões moram neste módulo:
 from __future__ import annotations
 
 import json
+from math import isfinite
 from typing import Any, Mapping, NamedTuple, Protocol, Sequence, TypeVar
+from urllib.parse import quote
 
 from markupsafe import Markup
 
@@ -35,6 +37,7 @@ from panorama_api.schemas.schools import (
     EvolutionResponse,
     HistoryItem,
     HistoryResponse,
+    LocationResponse,
 )
 from panorama_api.web import PREFIXO_WEB
 from panorama_api.web.conteudo import (
@@ -72,6 +75,7 @@ from panorama_api.web.conteudo import (
     PRESENCA_TITULO,
     ROTULO_COMPARAR_ENTRADA,
     ROTULO_EFICIENCIA,
+    ROTULO_LOCALIZACAO,
     ROTULO_MUDANCAS,
     TITULO_SEM_BASE,
     ROTULO_POSICAO_CRESCIMENTO_MG,
@@ -790,6 +794,128 @@ def contexto_mudancas(evolucao: EvolutionResponse | None) -> dict[str, Any]:
     return {"mudancas": {"linhas": linhas}, "motivo_mudancas": None}
 
 
+# -- localização (V9-E4 `t_6ca43b7f`) ----------------------------------------
+#
+# Tudo sai de `dados.localizacao_escola` (`/v1/schools/{id}/location`). O
+# protótipo 15/12 não tem mapa embutido: a seção não carrega tile, iframe,
+# script nem domínio externo de mapa (CSP inalterada) e a ação é um link para
+# o OpenStreetMap quando `is_geolocalizada` é verdadeiro. Ausência é
+# `sem dado` — nunca `0`, nunca `None`.
+
+#: Tradução da precisão do geocode do protótipo (`app.js` do design). Código
+#: fora da tabela sai cru, como no protótipo (`{...}[v] || v`).
+PRECISAO_GEOCODE: dict[str, str] = {
+    "house": "endereço (casa)",
+    "street": "logradouro",
+    "locality": "localidade",
+    "city": "município",
+}
+
+
+def _texto_localizacao(valor: Any) -> str | None:
+    """``String(valor)`` do protótipo; ausência (``None``/``""``/NaN) → ``None``.
+
+    ``None`` vira ``<span class="sem-dado">sem dado</span>`` no template —
+    nunca ``0`` e nunca o texto ``"None"``. Número segue o ``String()`` do
+    JavaScript: float integral não ganha casas (``-20.0`` → ``-20``).
+    """
+    if valor is None:
+        return None
+    if isinstance(valor, str):
+        return valor if valor != "" else None
+    if isinstance(valor, bool):
+        return "true" if valor else "false"
+    if isinstance(valor, float):
+        if not isfinite(valor):
+            return None
+        if valor.is_integer():
+            return str(int(valor))
+    return str(valor)
+
+
+def _confianca_localizacao(valor: float | None) -> str | None:
+    """Confiança com 2 casas no formato de tela (``0,92``); ausência → ``None``."""
+    if valor is None or valor == "":
+        return None
+    if isinstance(valor, float) and not isfinite(valor):
+        return None
+    return f"{float(valor):.2f}".replace(".", ",")
+
+
+def _precisao_localizacao(valor: Any) -> str | None:
+    """Precisão do geocode traduzida para os 4 rótulos; desconheceu, sai cru."""
+    texto = _texto_localizacao(valor)
+    if texto is None:
+        return None
+    return PRECISAO_GEOCODE.get(texto, texto)
+
+
+def _url_openstreetmap(latitude: Any, longitude: Any) -> str | None:
+    """URL do OSM com o escape equivalente ao ``encodeURIComponent``.
+
+    A âncora ``#map=16/lat/lon`` não vai ao servidor; o ``&`` entre ``mlat``
+    e ``mlon`` é escapado como ``&amp;`` pelo autoescape do Jinja.
+    """
+    lat = _texto_localizacao(latitude)
+    lon = _texto_localizacao(longitude)
+    if lat is None or lon is None:
+        return None
+    # encodeURIComponent preserva `- . _ ~ ! * ' ( )`; coordenada só usa `- .` e dígitos.
+    lat_q = quote(lat, safe="-._~!*'()")
+    lon_q = quote(lon, safe="-._~!*'()")
+    return (
+        f"https://www.openstreetmap.org/?mlat={lat_q}&mlon={lon_q}"
+        f"#map=16/{lat}/{lon}"
+    )
+
+
+def contexto_localizacao(
+    localizacao: LocationResponse | None,
+) -> dict[str, Any]:
+    """Bloco ``section#localizacao`` da ficha — espelha o `app.js` do design.
+
+    ``localizacao`` é a resposta de `dados.localizacao_escola` (2 leituras:
+    `school_exists` + `get_school_location`). Sem resposta (escola sem linha
+    em MG, 404), a seção existe com o id `#localizacao` — âncora válida do
+    subnav — e toda linha vira `sem dado`; nenhum bloco novo é inventado. O
+    link para o OpenStreetMap só aparece com `is_geolocalizada` verdadeiro e
+    as duas coordenadas presentes: a seção não carrega tile, iframe, script
+    nem domínio externo de mapa (CSP inalterada).
+    """
+    dados = localizacao.data if localizacao is not None else None
+    geo = getattr(dados, "is_geolocalizada", None) is True
+    latitude = _texto_localizacao(getattr(dados, "latitude", None))
+    longitude = _texto_localizacao(getattr(dados, "longitude", None))
+    tem_coordenada = geo and latitude is not None and longitude is not None
+    revisao_bruta = getattr(dados, "needs_review", None)
+    revisao = _texto_localizacao(revisao_bruta) if revisao_bruta else None
+    return {
+        "localizacao": {
+            "endereco_origem": _texto_localizacao(
+                getattr(dados, "endereco_origem", None)
+            ),
+            "ano_endereco_origem": _texto_localizacao(
+                getattr(dados, "ano_endereco_origem", None)
+            ),
+            "latitude": latitude,
+            "longitude": longitude,
+            "precisao": _precisao_localizacao(
+                getattr(dados, "geocode_precision", None)
+            ),
+            "confianca": _confianca_localizacao(
+                getattr(dados, "confidence_score", None)
+            ),
+            "geocoder": _texto_localizacao(getattr(dados, "geocoder", None)),
+            "geolocalizada": "sim" if geo else None,
+            "coord": f"{latitude}, {longitude}" if tem_coordenada else None,
+            "url_osm": (
+                _url_openstreetmap(latitude, longitude) if tem_coordenada else None
+            ),
+            "needs_review": revisao,
+        }
+    }
+
+
 def _valor_bruto(valor: int) -> str:
     """Número inteiro no formato de tela (milhar com ponto)."""
     return f"{valor:,}".replace(",", ".")
@@ -1023,6 +1149,13 @@ def itens_subnav(
         {
             "rotulo": ROTULO_MUDANCAS,
             "href": "#mudancas",
+            "ativo": False,
+            "classe": "",
+        },
+        # V9-E4: "Localização" (#localizacao) entre Mudanças e o mercado.
+        {
+            "rotulo": ROTULO_LOCALIZACAO,
+            "href": "#localizacao",
             "ativo": False,
             "classe": "",
         },
@@ -1346,6 +1479,7 @@ __all__ = [
     "contexto_comparacao",
     "contexto_concorrencia_na_ficha",
     "contexto_eficiencia",
+    "contexto_localizacao",
     "contexto_mudancas",
     "contexto_visao_geral",
     "etapas_comparadas",

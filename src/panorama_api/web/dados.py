@@ -33,6 +33,7 @@ from panorama_api.schemas.markets import MarketsResponse, ShareResponse
 from panorama_api.schemas.schools import (
     EvolutionResponse,
     HistoryResponse,
+    LocationResponse,
     SchoolsResponse,
 )
 from panorama_api.services import markets as service_markets
@@ -311,6 +312,25 @@ def evolucao_escola(
     )
 
 
+def localizacao_escola(
+    request: Request,
+    *,
+    co_entidade: str,
+) -> LocationResponse:
+    """Geolocalização da escola (= ``GET /v1/schools/{id}/location``).
+
+    Duas leituras no repositório: `school_exists` (existência no recorte MG)
+    e `get_school_location` (linha da dimensão geo). Escola existente sem
+    coordenada é `200` com os campos em `null` — nunca `0`.
+    """
+    entidade = validation.co_entidade(co_entidade)
+
+    repository, settings = fonte(request)
+    return service_schools.school_location(
+        repository, settings, co_entidade=entidade
+    )
+
+
 def mercado(
     request: Request,
     *,
@@ -394,6 +414,7 @@ __all__ = [
     "historico_escola",
     "indicadores_escola",
     "indice_municipios",
+    "localizacao_escola",
     "mercado",
     "share_mercado",
 ]

@@ -10,8 +10,8 @@ rede/BigQuery) contra os critérios binários do card:
   ``null → sem base —`` com ``title`` — inclusive as 6 no mesmo ano;
 * ``null`` nunca vira ``false``/``igual`` e ``flg_oferta_mudou`` não é
   recalculado a partir do histórico (regra 2024→2025 vem da API);
-* consultas: ``get_school_evolution`` 1× por render; privada ativa = 4
-  leituras; pública/inativa = 2; ``get_school`` proibido;
+* consultas: ``get_school_evolution`` 1× por render; privada ativa = 6
+  leituras; pública/inativa = 4; ``get_school`` proibido;
 * 404 de ``/evolution`` → seção "sem dado" explicada; 503 → página inteira
   503; 304 sem consulta;
 * subnav com ``Mudanças`` → ``#mudancas``;
@@ -45,6 +45,7 @@ H2_NA_ORDEM = [
     "Rendimento",
     "Eficiência por etapa",
     "Mudanças ao longo do tempo",
+    "Localização",
     "Ranking municipal por matrícula",
 ]
 
@@ -316,7 +317,9 @@ def test_igual_em_2025_vem_da_api_e_nao_do_calculo_de_oferta(client, repository)
 # -- consultas -----------------------------------------------------------------
 
 
-def test_privada_ativa_faz_quatro_leituras_com_evolution_uma_vez(client, repository):
+def test_privada_ativa_faz_seis_leituras_com_evolution_e_location_uma_vez(
+    client, repository
+):
     _ficha(client, repository)
 
     leituras = _leituras(repository)
@@ -325,8 +328,11 @@ def test_privada_ativa_faz_quatro_leituras_com_evolution_uma_vez(client, reposit
         "get_school_indicators",
         "get_school_competidores",
         "get_school_evolution",
+        "school_exists",
+        "get_school_location",
     ]
     assert leituras.count("get_school_evolution") == 1
+    assert leituras.count("get_school_location") == 1
     assert "get_school" not in leituras
 
 
@@ -342,7 +348,12 @@ def test_publica_e_inativa_fazem_duas_leituras(
     )
 
     leituras = _leituras(repository)
-    assert leituras == ["get_school_history", "get_school_evolution"]
+    assert leituras == [
+        "get_school_history",
+        "get_school_evolution",
+        "school_exists",
+        "get_school_location",
+    ]
     assert "get_school" not in leituras
 
 
