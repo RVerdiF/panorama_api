@@ -278,6 +278,7 @@ def test_gap_positivo_e_exibido_como_numero(client, repository):
 
 
 def test_escola_publica_vira_nao_se_aplica(client, repository):
+    repository.schools = [school_row()]
     repository.history = [history_row(tp_dependencia="3", tp_situacao_funcionamento="1")]
     repository.evolution = [evolution_row()]
 
@@ -288,18 +289,29 @@ def test_escola_publica_vira_nao_se_aplica(client, repository):
     # Sem a seção: não há âncora nem link para a rota antiga.
     assert '<a href="#concorrencia">' not in html
     assert "/concorrencia" not in html
-    # Nenhuma consulta às marts privadas (só history + evolution da V9-E3).
-    assert _leituras(repository) == ["get_school_history", "get_school_evolution"]
+    # Nenhuma consulta às marts privadas (só history + evolution + location).
+    assert _leituras(repository) == [
+        "get_school_history",
+        "get_school_evolution",
+        "school_exists",
+        "get_school_location",
+    ]
 
 
 def test_escola_inativa_vira_nao_se_aplica(client, repository):
+    repository.schools = [school_row()]
     repository.history = [history_row(tp_dependencia="4", tp_situacao_funcionamento="2")]
     repository.evolution = [evolution_row()]
 
     html = _html(client.get(VISAO_GERAL_URL))
 
     assert "Indicadores e concorrência: não se aplica a escola inativa." in html
-    assert _leituras(repository) == ["get_school_history", "get_school_evolution"]
+    assert _leituras(repository) == [
+        "get_school_history",
+        "get_school_evolution",
+        "school_exists",
+        "get_school_location",
+    ]
 
 
 def test_privada_ativa_sem_linha_na_mart_explica_a_ausencia_da_secao(

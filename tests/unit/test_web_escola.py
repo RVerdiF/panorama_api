@@ -196,7 +196,8 @@ def _estrutura(html: str) -> _EstruturaDaFicha:
 
 
 def _ficha_completa(client, repository, **indicador) -> str:
-    """Ficha da privada ativa com indicadores, competidores e evolução (7 `<h2>`)."""
+    """Ficha da privada ativa com indicadores, competidores e evolução (8 `<h2>`)."""
+    repository.schools = [school_row()]
     repository.history = _serie(2025)
     repository.indicators = [indicator_row(**indicador)]
     repository.competidores = [competidor_row()]
@@ -211,6 +212,7 @@ def _ficha_completa(client, repository, **indicador) -> str:
 
 
 def test_escola_privada_ativa_faz_historico_e_indicadores(client, repository):
+    repository.schools = [school_row()]
     repository.history = _serie(2024, 2025)
     repository.indicators = [indicator_row()]
     repository.evolution = [evolution_row()]
@@ -219,13 +221,16 @@ def test_escola_privada_ativa_faz_historico_e_indicadores(client, repository):
 
     # Card V2: a ficha fundiu a Visão geral e os indicadores/concorrência —
     # `history` alimenta série/oferta/rendimento; `indicators` alimenta KPIs,
-    # posição e ranking; V9-E3 acrescenta `evolution` (1 vez para toda escola).
+    # posição e ranking; V9-E3 acrescenta `evolution` (1 vez para toda escola)
+    # e V9-E4 `school_exists` + `get_school_location` (2 leituras).
     leituras = _leituras(repository)
     assert leituras == [
         "get_school_history",
         "get_school_indicators",
         "get_school_competidores",
         "get_school_evolution",
+        "school_exists",
+        "get_school_location",
     ]
     assert "get_school" not in leituras
     assert "Série de matrículas" in html
@@ -236,6 +241,7 @@ def test_escola_privada_ativa_faz_historico_e_indicadores(client, repository):
 
 
 def test_escola_publica_faz_uma_consulta_e_nao_linka_concorrencia(client, repository):
+    repository.schools = [school_row()]
     repository.history = [
         history_row(tp_dependencia="3", tp_situacao_funcionamento="1")
     ]
@@ -246,6 +252,8 @@ def test_escola_publica_faz_uma_consulta_e_nao_linka_concorrencia(client, reposi
     assert _leituras(repository) == [
         "get_school_history",
         "get_school_evolution",
+        "school_exists",
+        "get_school_location",
     ]
     # A seção não existe para escola pública: nenhum link para a rota nova.
     assert "/concorrencia" not in html
@@ -254,6 +262,7 @@ def test_escola_publica_faz_uma_consulta_e_nao_linka_concorrencia(client, reposi
 
 
 def test_escola_inativa_faz_uma_consulta_e_explica_a_ausencia(client, repository):
+    repository.schools = [school_row()]
     repository.history = [
         history_row(tp_dependencia="4", tp_situacao_funcionamento="2")
     ]
@@ -264,6 +273,8 @@ def test_escola_inativa_faz_uma_consulta_e_explica_a_ausencia(client, repository
     assert _leituras(repository) == [
         "get_school_history",
         "get_school_evolution",
+        "school_exists",
+        "get_school_location",
     ]
     assert "/concorrencia" not in html
     assert "Indicadores e concorrência: não se aplica a escola inativa." in html
@@ -271,6 +282,7 @@ def test_escola_inativa_faz_uma_consulta_e_explica_a_ausencia(client, repository
 
 def test_classificacao_usa_o_item_mais_recente_da_serie(client, repository):
     """Ano antigo privado/ativo não muda a decisão do ano corrente."""
+    repository.schools = [school_row()]
     repository.history = [
         history_row(
             nu_ano_censo=2020, tp_dependencia="4", tp_situacao_funcionamento="1"
@@ -286,6 +298,8 @@ def test_classificacao_usa_o_item_mais_recente_da_serie(client, repository):
     assert _leituras(repository) == [
         "get_school_history",
         "get_school_evolution",
+        "school_exists",
+        "get_school_location",
     ]
     assert "/concorrencia" not in html
     assert "não se aplica a escola pública" in html
@@ -293,6 +307,7 @@ def test_classificacao_usa_o_item_mais_recente_da_serie(client, repository):
 
 def test_escola_sem_dependencia_declarada_nao_linka_nem_classifica(client, repository):
     """Campo nulo não vira "pública" nem "privada": a nota é a genérica."""
+    repository.schools = [school_row()]
     repository.history = [
         history_row(tp_dependencia=None, tp_situacao_funcionamento="1")
     ]
@@ -303,6 +318,8 @@ def test_escola_sem_dependencia_declarada_nao_linka_nem_classifica(client, repos
     assert _leituras(repository) == [
         "get_school_history",
         "get_school_evolution",
+        "school_exists",
+        "get_school_location",
     ]
     assert "/concorrencia" not in html
     # Nem "pública" nem "inativa" seriam verdadeiras: a nota genérica aparece.
@@ -363,15 +380,19 @@ def test_subnav_marca_a_visao_geral_como_pagina_atual(client, repository):
     assert 'role="tablist"' not in html
     # V9-E1: sem o item "Indicadores e concorrência" (âncora #concorrencia
     # continua na página); V9-E2 acrescenta o item "Eficiência" (#eficiencia)
-    # logo depois de Visão geral, como no protótipo. Saída para o mercado.
+    # logo depois de Visão geral, como no protótipo; V9-E4 acrescenta
+    # "Localização" (#localizacao) entre Mudanças e o mercado. Saída para o
+    # mercado.
     assert "Indicadores e concorrência" not in subnav.group(0)
-    assert subnav.group(0).count("<a ") == 4
+    assert subnav.group(0).count("<a ") == 5
     assert '<a href="#resumo" aria-current="page">Visão geral</a>' in subnav.group(0)
     assert '<a href="#eficiencia">Eficiência</a>' in subnav.group(0)
     assert '<a href="#mudancas">Mudanças</a>' in subnav.group(0)
+    assert '<a href="#localizacao">Localização</a>' in subnav.group(0)
     assert subnav.group(0).index('href="#eficiencia"') > subnav.group(0).index('href="#resumo"')
     assert subnav.group(0).index('href="#mudancas"') > subnav.group(0).index('href="#eficiencia"')
-    assert subnav.group(0).index('href="#mudancas"') < subnav.group(0).index('href="/app/mercados/')
+    assert subnav.group(0).index('href="#localizacao"') > subnav.group(0).index('href="#mudancas"')
+    assert subnav.group(0).index('href="#localizacao"') < subnav.group(0).index('href="/app/mercados/')
     assert '<a href="/app/mercados/3106200" class="subnav__saida">Mercado de BELO HORIZONTE →</a>' in subnav.group(0)
 
 
@@ -379,11 +400,11 @@ def test_visao_geral_tem_os_ids_de_contrato_na_ordem_e_ancoras(client, repositor
     html = _cotemig(client, repository)
 
     # V9-E1: o subnav linka #resumo e, desde a V9-E2, #eficiencia; V9-E3
-    # acrescenta #mudancas (o id #concorrencia continua).
-    for ancora in ("#resumo", "#concorrencia", "#eficiencia", "#mudancas"):
+    # acrescenta #mudancas e V9-E4 #localizacao (o id #concorrencia continua).
+    for ancora in ("#resumo", "#concorrencia", "#eficiencia", "#mudancas", "#localizacao"):
         assert f'id="{ancora[1:]}"' in html, ancora
     # A ordem é contrato: resumo → série → oferta/concorrência → rendimento →
-    # eficiência → mudanças.
+    # eficiência → mudanças → localização.
     posicoes = [
         html.index(f'id="{secao}"')
         for secao in (
@@ -394,6 +415,7 @@ def test_visao_geral_tem_os_ids_de_contrato_na_ordem_e_ancoras(client, repositor
             "rendimento",
             "eficiencia",
             "mudancas",
+            "localizacao",
         )
     ]
     assert posicoes == sorted(posicoes), posicoes
@@ -434,11 +456,12 @@ H2_NA_ORDEM = [
     "Rendimento",
     "Eficiência por etapa",
     "Mudanças ao longo do tempo",
+    "Localização",
     "Ranking municipal por matrícula",
 ]
 
 
-def test_casca_tem_sete_h2_na_ordem_do_prototipo(client, repository):
+def test_casca_tem_oito_h2_na_ordem_do_prototipo(client, repository):
     html = _ficha_completa(client, repository)
 
     assert _estrutura(html).h2 == H2_NA_ORDEM

@@ -318,10 +318,12 @@ def test_oferta_usa_os_grupos_do_prototipo(ficha: str) -> None:
     `data-estado` — o `celulaOferta` do `app.js` do protótipo, em SSR.
     """
     assert 'class="grupos-oferta"' in ficha
-    assert ficha.count("grupo-oferta__titulo") == 3
     # Total oficial do ano de referência, com separador de milhar.
     assert "1.320" in ficha
     secao = ficha.split('id="oferta"')[1].split("</section>")[0]
+    # Três grupos na seção de oferta (a V9-E4 acrescenta um
+    # `grupo-oferta__titulo` próprio em `#localizacao-dados`, como no protótipo).
+    assert secao.count("grupo-oferta__titulo") == 3
     # Nada de tabela ordenável na oferta: sem `th`, sem `aria-sort`.
     assert "<table" not in secao
     assert "data-ordenavel" not in secao

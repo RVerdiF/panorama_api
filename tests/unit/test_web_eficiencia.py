@@ -440,7 +440,9 @@ def test_razao_por_etapa_e_sem_dado_com_title_fixo_nos_cinco_niveis(client, repo
 # -- consultas e não privada/ativa --------------------------------------------
 
 
-def test_privada_ativa_mantem_as_leituras_de_e1_mais_evolution(client, repository):
+def test_privada_ativa_mantem_as_leituras_de_e1_mais_evolution_e_location(
+    client, repository
+):
     html = _ficha(client, repository)
 
     assert _leituras(repository) == [
@@ -448,6 +450,8 @@ def test_privada_ativa_mantem_as_leituras_de_e1_mais_evolution(client, repositor
         "get_school_indicators",
         "get_school_competidores",
         "get_school_evolution",
+        "school_exists",
+        "get_school_location",
     ]
     assert "get_school" not in _leituras(repository)
     assert '<tbody id="corpo-eficiencia">' in _secao(html)
@@ -478,7 +482,12 @@ def test_publica_ou_inativa_so_mostra_nao_se_aplica_sem_consultar(
     html = _html(client.get(ESCOLA))
     secao = _secao(html)
 
-    assert _leituras(repository) == ["get_school_history", "get_school_evolution"]
+    assert _leituras(repository) == [
+        "get_school_history",
+        "get_school_evolution",
+        "school_exists",
+        "get_school_location",
+    ]
     assert f'<div class="definicao"><strong>Não se aplica.</strong> {motivo}</div>' in secao
     # Sem thead/tbody de linhas, sem presença, legenda ou nota de método.
     for proibido in (
@@ -515,6 +524,8 @@ def test_privada_ativa_sem_linha_na_mart_mostra_nao_se_aplica(client, repository
         "get_school_indicators",
         "get_school_evolution",
         "get_school",
+        "school_exists",
+        "get_school_location",
     }
 
 
