@@ -34,6 +34,7 @@ from panorama_api.schemas.schools import (
     EvolutionResponse,
     HistoryResponse,
     LocationResponse,
+    SchoolDetailResponse,
     SchoolsResponse,
 )
 from panorama_api.services import markets as service_markets
@@ -331,6 +332,24 @@ def localizacao_escola(
     )
 
 
+def detalhe_escola(
+    request: Request,
+    *,
+    co_entidade: str,
+) -> SchoolDetailResponse:
+    """Detalhe cadastral da escola (= ``GET /v1/schools/{id}``).
+
+    Uma leitura: `get_school_detail` (`dim_escola`, 31 colunas de resposta;
+    `no_escola_busca` é filtro interno da busca e não é campo de resposta).
+    """
+    entidade = validation.co_entidade(co_entidade)
+
+    repository, settings = fonte(request)
+    return service_schools.school_detail(
+        repository, settings, co_entidade=entidade
+    )
+
+
 def mercado(
     request: Request,
     *,
@@ -409,6 +428,7 @@ __all__ = [
     "buscar_escolas",
     "buscar_escolas_recorte",
     "concorrentes_escola",
+    "detalhe_escola",
     "evolucao_escola",
     "fonte",
     "historico_escola",

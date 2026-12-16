@@ -38,6 +38,7 @@ from panorama_api.schemas.schools import (
     HistoryItem,
     HistoryResponse,
     LocationResponse,
+    SchoolDetailResponse,
 )
 from panorama_api.web import PREFIXO_WEB
 from panorama_api.web.conteudo import (
@@ -74,6 +75,7 @@ from panorama_api.web.conteudo import (
     PRESENCA_TEXTO,
     PRESENCA_TITULO,
     ROTULO_COMPARAR_ENTRADA,
+    ROTULO_CADASTRO,
     ROTULO_EFICIENCIA,
     ROTULO_LOCALIZACAO,
     ROTULO_MUDANCAS,
@@ -916,6 +918,252 @@ def contexto_localizacao(
     }
 
 
+# -- detalhe cadastral (V9-E5 `t_17f925e0`) ----------------------------------
+#
+# Espelha o `iniciarEscola` → `cadastro-conteudo` do `app.js` do design: os 5
+# grupos e as 29 linhas `<dt>/<dd class="cad-dd">` cobrem as 31 colunas de
+# resposta de `dim_escola` (Identificação combina `sg_uf · co_uf` e
+# `no_municipio · co_municipio`; `no_escola_busca` é filtro interno da busca e
+# fica fora). `null`/ausente/vazio é `não informado` — nunca zero, nunca
+# "sem mantenedora"; booleano é tri-estado `sim`/`não`/`desconhecido`; as nove
+# flags `of_*` vêm de `data.oferta` do próprio detalhe (sem reconsultar
+# `history`).
+
+#: Rótulos INEP de categoria da escola privada (código → leitura).
+ROTULOS_CATEGORIA_PRIVADA: dict[str, str] = {
+    "1": "Particular",
+    "2": "Comunitária",
+    "3": "Confessional",
+    "4": "Filantrópica",
+}
+#: Rótulos INEP de localização (código → leitura).
+ROTULOS_LOCALIZACAO: dict[str, str] = {
+    "1": "Urbana",
+    "2": "Rural",
+}
+#: Rótulo INEP de localização diferenciada: só o código `0` tem mapa no
+#: contrato; os demais códigos saem crus (o protótipo não inventa mapa).
+ROTULOS_LOCALIZACAO_DIFERENCIADA: dict[str, str] = {
+    "0": "Não se aplica",
+}
+#: Nome de tela e campo da oferta (`of_*`) na ordem do protótipo.
+OFERTA_FLAGS_CADASTRO: tuple[tuple[str, str], ...] = (
+    ("of_bas", "Total oficial (BAS)"),
+    ("of_creche", "Creche"),
+    ("of_pre", "Pré-escola"),
+    ("of_fund_ai", "Fund. I"),
+    ("of_fund_af", "Fund. II"),
+    ("of_med", "Ensino médio"),
+    ("of_prof", "Profissional"),
+    ("of_eja", "EJA"),
+    ("of_esp", "Especial"),
+)
+
+
+def _combinar_cadastro(primeiro: Any, segundo: Any) -> str | None:
+    """Valor combinado `a · b` (UF, município) sem concatenar ``None``.
+
+    Um dos lados ausente não vira ``"MG · None"``: mostra só o lado presente;
+    os dois ausentes viram ``None`` (``não informado`` no template).
+    """
+    partes = [
+        texto
+        for texto in (_texto_localizacao(primeiro), _texto_localizacao(segundo))
+        if texto is not None
+    ]
+    return " · ".join(partes) if partes else None
+
+
+def _formatar_cnpj(valor: Any) -> str | None:
+    """CNPJ de 14 dígitos → ``00.000.000/0000-00``; inválido sai cru.
+
+    Ausência (``None``/``""``) continua ``None`` (``não informado``): documento
+    inválido nunca é completado nem zerado.
+    """
+    texto = _texto_localizacao(valor)
+    if texto is None:
+        return None
+    digitos = "".join(caractere for caractere in texto if caractere.isdigit())
+    if len(digitos) != 14:
+        return texto
+    return (
+        f"{digitos[0:2]}.{digitos[2:5]}.{digitos[5:8]}/"
+        f"{digitos[8:12]}-{digitos[12:14]}"
+    )
+
+
+def _com_rotulo_inep(valor: Any, mapa: Mapping[str, str]) -> str | None:
+    """Código INEP + rótulo completo quando há mapa; código cru se não há."""
+    texto = _texto_localizacao(valor)
+    if texto is None:
+        return None
+    rotulo = mapa.get(texto)
+    return f"{texto} — {rotulo}" if rotulo else texto
+
+
+def _sim_nao_desconhecido(valor: Any) -> str:
+    """Booleano tri-estado do cadastro: ``sim`` / ``não`` / ``desconhecido``."""
+    if valor is True:
+        return "sim"
+    if valor is False:
+        return "não"
+    return "desconhecido"
+
+
+def _linha_cadastro(rotulo: str, valor: Any) -> dict[str, Any]:
+    """Linha `<dt>/<dd class="cad-dd">` de valor textual (ou ``None``)."""
+    return {"rotulo": rotulo, "valor": valor}
+
+
+def _linha_oferta_cadastro(campo: str, rotulo: str, oferta: Any) -> dict[str, Any]:
+    """Linha `of_*`: `dt` nome + `(campo)`; `dd` com o tri-estado da oferta."""
+    return {
+        "rotulo": rotulo,
+        "campo": campo,
+        "oferta": getattr(oferta, campo.removeprefix("of_"), None),
+    }
+
+
+def contexto_cadastro(
+    detalhe: SchoolDetailResponse | None,
+) -> dict[str, Any]:
+    """Bloco ``section#cadastro`` da ficha — 5 grupos, 29 linhas, 31 colunas.
+
+    ``detalhe`` é a resposta de `dados.detalhe_escola` (`/v1/schools/{id}`, 1
+    leitura de `dim_escola`). Sem resposta (404 do detalhe), ``cadastro`` é
+    ``None`` e a seção mantém o id `#cadastro`/o container literal, com a nota
+    "sem dado" — nunca derruba a página.
+    """
+    if detalhe is None:
+        return {"cadastro": None}
+    dados = detalhe.data
+    grupos = [
+        {
+            "titulo": "Identificação",
+            "nota": "colunas de dim_escola",
+            "linhas": [
+                _linha_cadastro(
+                    "Código INEP (co_entidade)",
+                    _texto_localizacao(dados.co_entidade),
+                ),
+                _linha_cadastro(
+                    "Nome (no_entidade)",
+                    _texto_localizacao(dados.no_entidade),
+                ),
+                _linha_cadastro(
+                    "UF (sg_uf · co_uf)",
+                    _combinar_cadastro(dados.sg_uf, dados.co_uf),
+                ),
+                _linha_cadastro(
+                    "Município (no_municipio · co_municipio)",
+                    _combinar_cadastro(dados.no_municipio, dados.co_municipio),
+                ),
+                _linha_cadastro(
+                    "Distrito (co_distrito)",
+                    _texto_localizacao(dados.co_distrito),
+                ),
+            ],
+        },
+        {
+            "titulo": "Cadastro",
+            "nota": "códigos INEP preservados",
+            "linhas": [
+                _linha_cadastro(
+                    "Dependência (tp_dependencia)",
+                    _com_rotulo_inep(
+                        dados.tp_dependencia, ROTULOS_DEPENDENCIA
+                    ),
+                ),
+                _linha_cadastro(
+                    "Categoria privada (tp_categoria_escola_privada)",
+                    _com_rotulo_inep(
+                        dados.tp_categoria_escola_privada,
+                        ROTULOS_CATEGORIA_PRIVADA,
+                    ),
+                ),
+                _linha_cadastro(
+                    "Localização (tp_localizacao)",
+                    _com_rotulo_inep(dados.tp_localizacao, ROTULOS_LOCALIZACAO),
+                ),
+                _linha_cadastro(
+                    "Localização diferenciada (tp_localizacao_diferenciada)",
+                    _com_rotulo_inep(
+                        dados.tp_localizacao_diferenciada,
+                        ROTULOS_LOCALIZACAO_DIFERENCIADA,
+                    ),
+                ),
+                _linha_cadastro(
+                    "Situação (tp_situacao_funcionamento)",
+                    _com_rotulo_inep(
+                        dados.tp_situacao_funcionamento, ROTULOS_SITUACAO
+                    ),
+                ),
+            ],
+        },
+        {
+            "titulo": "Mantenedora e CNPJ",
+            "nota": "null ≡ não informado",
+            "linhas": [
+                _linha_cadastro(
+                    "CNPJ da escola (nu_cnpj_escola_privada)",
+                    _formatar_cnpj(dados.nu_cnpj_escola_privada),
+                ),
+                _linha_cadastro(
+                    "CNPJ completo da mantenedora (cnpj_completo_mantenedora)",
+                    _formatar_cnpj(dados.cnpj_completo_mantenedora),
+                ),
+                _linha_cadastro(
+                    "CNPJ raiz da mantenedora (cnpj_raiz_mantenedora)",
+                    _texto_localizacao(dados.cnpj_raiz_mantenedora),
+                ),
+                _linha_cadastro(
+                    "CNPJ genérico (is_cnpj_generic)",
+                    _sim_nao_desconhecido(dados.is_cnpj_generic),
+                ),
+                _linha_cadastro(
+                    "CNPJ da mantenedora ausente (is_cnpj_mantenedora_missing)",
+                    _sim_nao_desconhecido(dados.is_cnpj_mantenedora_missing),
+                ),
+            ],
+        },
+        {
+            "titulo": "Série e oferta",
+            "nota": "resumo da série e flags of_*",
+            "linhas": [
+                _linha_cadastro(
+                    "Ano de referência (nu_ano_ultimo_registro)",
+                    _texto_localizacao(dados.nu_ano_ultimo_registro),
+                ),
+                _linha_cadastro(
+                    "Primeiro ano da série (ano_primeiro_registro)",
+                    _texto_localizacao(dados.ano_primeiro_registro),
+                ),
+                _linha_cadastro(
+                    "Último ano da série (ano_ultimo_registro)",
+                    _texto_localizacao(dados.ano_ultimo_registro),
+                ),
+                _linha_cadastro(
+                    "Anos na série (n_anos_serie)",
+                    _texto_localizacao(dados.n_anos_serie),
+                ),
+                _linha_cadastro(
+                    "Oferta desconhecida (is_oferta_desconhecida)",
+                    _sim_nao_desconhecido(dados.is_oferta_desconhecida),
+                ),
+            ],
+        },
+        {
+            "titulo": "Oferta — flags of_*",
+            "nota": "mesmos valores do bloco Oferta por etapa",
+            "linhas": [
+                _linha_oferta_cadastro(campo, rotulo, dados.oferta)
+                for campo, rotulo in OFERTA_FLAGS_CADASTRO
+            ],
+        },
+    ]
+    return {"cadastro": {"grupos": grupos}}
+
+
 def _valor_bruto(valor: int) -> str:
     """Número inteiro no formato de tela (milhar com ponto)."""
     return f"{valor:,}".replace(",", ".")
@@ -1156,6 +1404,13 @@ def itens_subnav(
         {
             "rotulo": ROTULO_LOCALIZACAO,
             "href": "#localizacao",
+            "ativo": False,
+            "classe": "",
+        },
+        # V9-E5: "Cadastro" (#cadastro) entre Localização e o mercado.
+        {
+            "rotulo": ROTULO_CADASTRO,
+            "href": "#cadastro",
             "ativo": False,
             "classe": "",
         },
@@ -1476,6 +1731,7 @@ __all__ = [
     "AVISO_ABAIXO_PORTE",
     "AVISO_SIGILO_AGREGADO",
     "VISAO_GERAL",
+    "contexto_cadastro",
     "contexto_comparacao",
     "contexto_concorrencia_na_ficha",
     "contexto_eficiencia",

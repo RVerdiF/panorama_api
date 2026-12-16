@@ -452,6 +452,7 @@ def test_privada_ativa_mantem_as_leituras_de_e1_mais_evolution_e_location(
         "get_school_evolution",
         "school_exists",
         "get_school_location",
+        "get_school_detail",
     ]
     assert "get_school" not in _leituras(repository)
     assert '<tbody id="corpo-eficiencia">' in _secao(html)
@@ -487,6 +488,7 @@ def test_publica_ou_inativa_so_mostra_nao_se_aplica_sem_consultar(
         "get_school_evolution",
         "school_exists",
         "get_school_location",
+        "get_school_detail",
     ]
     assert f'<div class="definicao"><strong>Não se aplica.</strong> {motivo}</div>' in secao
     # Sem thead/tbody de linhas, sem presença, legenda ou nota de método.
@@ -526,6 +528,7 @@ def test_privada_ativa_sem_linha_na_mart_mostra_nao_se_aplica(client, repository
         "get_school",
         "school_exists",
         "get_school_location",
+        "get_school_detail",
     }
 
 

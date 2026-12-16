@@ -60,6 +60,7 @@ from panorama_api.web.conteudo import (
 from panorama_api.web.escola import (
     AVISO_ABAIXO_PORTE,
     AVISO_SIGILO_AGREGADO,
+    contexto_cadastro,
     contexto_comparacao,
     contexto_concorrencia_na_ficha,
     contexto_eficiencia,
@@ -960,6 +961,17 @@ def escola(co_entidade: str, request: Request, ano: int | None = None) -> Respon
         if erro.code is not ErrorCode.NAO_ENCONTRADO:
             raise
     contexto.update(contexto_localizacao(localizacao))
+    # V9-E5: painel "Detalhe cadastral". `detalhe_escola` faz 1 leitura
+    # (`get_school_detail`, /v1/schools/{id}) para TODA escola; 404 (escola sem
+    # linha em MG) vira a seção com a nota "sem dado" — nunca derruba a página
+    # — e 503 sobe e derruba a página inteira, como o resto da ficha.
+    detalhe = None
+    try:
+        detalhe = dados.detalhe_escola(request, co_entidade=co_entidade)
+    except ProblemError as erro:
+        if erro.code is not ErrorCode.NAO_ENCONTRADO:
+            raise
+    contexto.update(contexto_cadastro(detalhe))
     return templates().TemplateResponse(request, "escola.html", contexto)
 
 
