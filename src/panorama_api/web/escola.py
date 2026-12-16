@@ -34,11 +34,22 @@ from panorama_api.schemas.schools import HistoryItem, HistoryResponse
 from panorama_api.web import PREFIXO_WEB
 from panorama_api.web.conteudo import (
     DEFINICAO_CONCORRENCIA,
+    ESTADOS_AUSENCIA,
+    ETAPAS_EFICIENCIA,
     EXPLICACAO_ABAIXO_PORTE,
     EXPLICACAO_OFERTA_DESCONHECIDA,
+    MOTIVO_EFICIENCIA_BAS_ATU_HAD,
+    MOTIVO_EFICIENCIA_BAS_DSU,
+    MOTIVO_EFICIENCIA_VALOR_AUSENTE,
     MOTIVO_ANO_AUSENTE,
     MOTIVO_FORA_DO_UNIVERSO_PRIVADO,
     MOTIVO_MUNICIPIOS_DIFERENTES,
+    MOTIVO_RAZAO_BAS_ABAIXO_PORTE,
+    MOTIVO_RAZAO_BAS_INCONSISTENTE,
+    MOTIVO_RAZAO_BAS_MISSING,
+    MOTIVO_RAZAO_BAS_NAO_APLICAVEL,
+    MOTIVO_RAZAO_BAS_VALOR,
+    MOTIVO_RAZAO_ETAPA_SEM_DADO,
     MOTIVO_SECAO_COMPETIDORES,
     MOTIVO_SECAO_ESCOLA_INATIVA,
     MOTIVO_SECAO_ESCOLA_PUBLICA,
@@ -48,7 +59,11 @@ from panorama_api.web.conteudo import (
     NOTA_GRUPO_ETAPAS,
     NOTA_GRUPO_MODALIDADES,
     NOTA_GRUPO_TOTAL,
+    PRESENCA_INDICADORES,
+    PRESENCA_TEXTO,
+    PRESENCA_TITULO,
     ROTULO_COMPARAR_ENTRADA,
+    ROTULO_EFICIENCIA,
     ROTULO_POSICAO_CRESCIMENTO_MG,
     ROTULO_POSICAO_CRESCIMENTO_MUNICIPIO,
     ROTULO_VISAO_GERAL,
@@ -96,6 +111,9 @@ ROTULO_NAO_RECONHECIDO = "código não reconhecido"
 
 #: Aviso de `meta.avisos` que muda a leitura dos indicadores comparativos.
 AVISO_ABAIXO_PORTE = "IS_ABAIXO_PORTE"
+#: Aviso de `meta.avisos` que marca célula sigilosa no agregado (V9-E2). O
+#: aviso precisa aparecer na seção de eficiência, nunca ser silenciado.
+AVISO_SIGILO_AGREGADO = "SIGILO_AGREGADO"
 
 
 class CampoMatricula(NamedTuple):
@@ -538,6 +556,178 @@ def contexto_concorrencia_na_ficha(
 
 
 
+# -- eficiência por etapa (V9-E2 `t_93b90712`) --------------------------------
+#
+# Tudo sai do MESMO `IndicatorItem` já consultado por E1 (`/indicators`): nenhuma
+# consulta nova, nenhum número inventado. ATU/HAD/DSU são valores oficiais do
+# INEP por etapa; a razão alunos/docente só é publicada para o total BAS (a
+# razão por etapa está fora da v1 — lacuna medida, estado `sem-dado` com o
+# motivo fixo). Ausência nunca vira zero: cada célula carrega estado + marca +
+# motivo no `title`, no markup do `celulaEscolar` do protótipo.
+
+
+def _fmt_medida(valor: float, casas: int = 1, sufixo: str = "") -> str:
+    """Número de medida no formato de tela (vírgula decimal, ``h``/``%``)."""
+    return f"{float(valor):.{casas}f}".replace(".", ",") + sufixo
+
+
+def _celula_valor(texto: str, *, motivo: str | None = None) -> dict[str, Any]:
+    """Célula de valor publicado (`span.estado[data-estado="valor"]`)."""
+    return {"estado": "valor", "marca": "", "texto": texto, "motivo": motivo}
+
+
+def _celula_ausencia(estado: str, *, motivo: str | None = None) -> dict[str, Any]:
+    """Célula de estado de ausência: marca + texto literais do protótipo."""
+    marca, texto = ESTADOS_AUSENCIA[estado]
+    return {"estado": estado, "marca": marca, "texto": texto, "motivo": motivo}
+
+
+def _celula_taxa(
+    valor: Any,
+    flag: Any,
+    nome_flag: str,
+    *,
+    casas: int = 1,
+    sufixo: str = "",
+) -> dict[str, Any]:
+    """ATU/HAD/DSU: valor quando presente e a flag `_missing` não é true.
+
+    Flag true → ``sem-dado`` com a flag no `title`; valor nulo sem flag → 
+    ``sem-dado`` com motivo ``valor ausente``. `null` **nunca** vira ``0``.
+    """
+    if flag is True:
+        return _celula_ausencia("sem-dado", motivo=nome_flag)
+    if valor is None:
+        return _celula_ausencia(
+            "sem-dado", motivo=MOTIVO_EFICIENCIA_VALOR_AUSENTE
+        )
+    return _celula_valor(_fmt_medida(valor, casas, sufixo))
+
+
+def _celula_razao_bas(item: IndicatorItem) -> dict[str, Any]:
+    """Razão alunos/docente BAS: 4 flags exclusivas com precedência fixa.
+
+    Ordem: sem dado → não se aplica → inconsistente → abaixo do porte. Só com
+    todas as flags falsas/nulas e valor não nulo a célula é `valor` (2 casas).
+    O nome da flag de origem viaja no `title` da célula.
+    """
+    valor = getattr(item, "razao_alunos_docente", None)
+    if getattr(item, "is_razao_alunos_docente_missing", None) is True:
+        return _celula_ausencia("sem-dado", motivo=MOTIVO_RAZAO_BAS_MISSING)
+    if getattr(item, "is_razao_alunos_docente_nao_aplicavel", None) is True:
+        return _celula_ausencia("nao-aplicavel", motivo=MOTIVO_RAZAO_BAS_NAO_APLICAVEL)
+    if getattr(item, "is_razao_alunos_docente_inconsistente", None) is True:
+        return _celula_ausencia("inconsistente", motivo=MOTIVO_RAZAO_BAS_INCONSISTENTE)
+    if getattr(item, "is_razao_alunos_docente_abaixo_porte", None) is True:
+        return _celula_ausencia("abaixo-porte", motivo=MOTIVO_RAZAO_BAS_ABAIXO_PORTE)
+    if valor is None:
+        return _celula_ausencia("sem-dado", motivo=MOTIVO_EFICIENCIA_VALOR_AUSENTE)
+    return _celula_valor(_fmt_medida(valor, 2), motivo=MOTIVO_RAZAO_BAS_VALOR)
+
+
+def _presenca_eficiencia(item: IndicatorItem) -> list[dict[str, Any]]:
+    """Presença tri-estado dos indicadores oficiais (`possui_atu/had/dsu`)."""
+    itens: list[dict[str, Any]] = []
+    for chave, nome, campo in PRESENCA_INDICADORES:
+        valor = getattr(item, campo, None)
+        if valor is True:
+            estado = "sim"
+        elif valor is False:
+            estado = "nao"
+        else:
+            estado = "desconhecido"
+        itens.append(
+            {
+                "nome": nome,
+                "estado": estado,
+                "texto": PRESENCA_TEXTO[estado],
+                "titulo": PRESENCA_TITULO[estado],
+            }
+        )
+    return itens
+
+
+def _linha_eficiencia(
+    item: IndicatorItem, chave: str, rotulo: str
+) -> dict[str, Any]:
+    """Uma linha da tabela de eficiência: ATU, HAD, DSU e razão."""
+    if chave == "bas":
+        atu = _celula_ausencia("nao-aplicavel", motivo=MOTIVO_EFICIENCIA_BAS_ATU_HAD)
+        had = _celula_ausencia("nao-aplicavel", motivo=MOTIVO_EFICIENCIA_BAS_ATU_HAD)
+        dsu = _celula_ausencia("nao-aplicavel", motivo=MOTIVO_EFICIENCIA_BAS_DSU)
+        razao = _celula_razao_bas(item)
+    else:
+        atu = _celula_taxa(
+            getattr(item, f"atu_media_alunos_turma_{chave}", None),
+            getattr(item, f"is_atu_media_alunos_turma_{chave}_missing", None),
+            f"is_atu_media_alunos_turma_{chave}_missing",
+        )
+        had = _celula_taxa(
+            getattr(item, f"had_media_horas_aula_{chave}", None),
+            getattr(item, f"is_had_media_horas_aula_{chave}_missing", None),
+            f"is_had_media_horas_aula_{chave}_missing",
+            sufixo=" h",
+        )
+        dsu = _celula_taxa(
+            getattr(item, f"dsu_pct_docentes_superior_{chave}", None),
+            getattr(item, f"is_dsu_pct_docentes_superior_{chave}_missing", None),
+            f"is_dsu_pct_docentes_superior_{chave}_missing",
+            sufixo="%",
+        )
+        # Lacuna medida: `/indicators` não serve a razão por etapa e a v1 não
+        # publica `fato_escola_etapa_ano`; não calcular, não consultar.
+        razao = _celula_ausencia(
+            "sem-dado", motivo=MOTIVO_RAZAO_ETAPA_SEM_DADO
+        )
+    return {
+        "chave": chave,
+        "rotulo": rotulo,
+        "classe": "linha-bas" if chave == "bas" else "",
+        "atu": atu,
+        "had": had,
+        "dsu": dsu,
+        "razao": razao,
+    }
+
+
+def contexto_eficiencia(
+    item: IndicatorItem | None,
+    *,
+    motivo: str | None = None,
+    aviso_sigilo: bool = False,
+) -> dict[str, Any]:
+    """Bloco ``section#eficiencia`` da ficha — mesma leitura do `/indicators`.
+
+    ``item`` é o indicador mais recente já consultado por E1. Quando ele não
+    existe (escola pública/inativa, ou privada ativa sem linha na mart), a
+    seção existe com o id `#eficiencia` — âncora válida do subnav — e mostra
+    só "não se aplica" com o motivo, sem renderizar tabela/legenda/nota. O
+    sigilo agregado (`SIGILO_AGREGADO` em `meta.avisos`) vira aviso visível na
+    seção, com a tradução humana de `conteudo.traduzir_aviso`.
+    """
+    if item is None:
+        return {
+            "motivo_eficiencia": motivo or MOTIVO_SECAO_INDICADORES,
+            "eficiencia": None,
+            "aviso_sigilo_eficiencia": False,
+            "texto_aviso_sigilo": None,
+        }
+    return {
+        "motivo_eficiencia": None,
+        "eficiencia": {
+            "presenca": _presenca_eficiencia(item),
+            "linhas": [
+                _linha_eficiencia(item, chave, rotulo)
+                for chave, rotulo in ETAPAS_EFICIENCIA
+            ],
+        },
+        "aviso_sigilo_eficiencia": aviso_sigilo,
+        "texto_aviso_sigilo": (
+            traduzir_aviso(AVISO_SIGILO_AGREGADO) if aviso_sigilo else None
+        ),
+    }
+
+
 def _valor_bruto(valor: int) -> str:
     """Número inteiro no formato de tela (milhar com ponto)."""
     return f"{valor:,}".replace(",", ".")
@@ -758,7 +948,15 @@ def itens_subnav(
             "href": "#resumo",
             "ativo": True,
             "classe": "",
-        }
+        },
+        # V9-E2: a seção "Eficiência por etapa" (#eficiencia) nasce com a
+        # ficha, então o item entra depois de Visão geral, como no protótipo.
+        {
+            "rotulo": ROTULO_EFICIENCIA,
+            "href": "#eficiencia",
+            "ativo": False,
+            "classe": "",
+        },
     ]
     if cabecalho["co_municipio"]:
         itens.append(
@@ -1073,9 +1271,12 @@ def contexto_comparacao(
 
 
 __all__ = [
+    "AVISO_ABAIXO_PORTE",
+    "AVISO_SIGILO_AGREGADO",
     "VISAO_GERAL",
     "contexto_comparacao",
     "contexto_concorrencia_na_ficha",
+    "contexto_eficiencia",
     "contexto_visao_geral",
     "etapas_comparadas",
     "item_mais_recente",

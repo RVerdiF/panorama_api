@@ -195,7 +195,7 @@ def _estrutura(html: str) -> _EstruturaDaFicha:
 
 
 def _ficha_completa(client, repository, **indicador) -> str:
-    """Ficha da privada ativa com indicadores e competidores (5 `<h2>`)."""
+    """Ficha da privada ativa com indicadores e competidores (6 `<h2>`)."""
     repository.history = _serie(2025)
     repository.indicators = [indicator_row(**indicador)]
     repository.competidores = [competidor_row()]
@@ -326,22 +326,29 @@ def test_subnav_marca_a_visao_geral_como_pagina_atual(client, repository):
     assert "<li>" not in subnav.group(0)
     assert 'role="tablist"' not in html
     # V9-E1: sem o item "Indicadores e concorrência" (âncora #concorrencia
-    # continua na página); só Visão geral + saída para o mercado.
+    # continua na página); V9-E2 acrescenta o item "Eficiência" (#eficiencia)
+    # logo depois de Visão geral, como no protótipo. Saída para o mercado.
     assert "Indicadores e concorrência" not in subnav.group(0)
-    assert subnav.group(0).count("<a ") == 2
+    assert subnav.group(0).count("<a ") == 3
+    assert '<a href="#resumo" aria-current="page">Visão geral</a>' in subnav.group(0)
+    assert '<a href="#eficiencia">Eficiência</a>' in subnav.group(0)
+    assert subnav.group(0).index('href="#eficiencia"') > subnav.group(0).index('href="#resumo"')
+    assert subnav.group(0).index('href="#eficiencia"') < subnav.group(0).index('href="/app/mercados/')
     assert '<a href="/app/mercados/3106200" class="subnav__saida">Mercado de BELO HORIZONTE →</a>' in subnav.group(0)
 
 
 def test_visao_geral_tem_os_ids_de_contrato_na_ordem_e_ancoras(client, repository):
     html = _cotemig(client, repository)
 
-    # V9-E1: o subnav só linka a âncora #resumo (o id #concorrencia continua).
-    for ancora in ("#resumo", "#concorrencia"):
+    # V9-E1: o subnav linka #resumo e, desde a V9-E2, #eficiencia (o id
+    # #concorrencia continua).
+    for ancora in ("#resumo", "#concorrencia", "#eficiencia"):
         assert f'id="{ancora[1:]}"' in html, ancora
-    # A ordem é contrato: resumo → série → oferta/concorrência → rendimento.
+    # A ordem é contrato: resumo → série → oferta/concorrência → rendimento →
+    # eficiência.
     posicoes = [
         html.index(f'id="{secao}"')
-        for secao in ("resumo", "serie", "oferta", "concorrencia", "rendimento")
+        for secao in ("resumo", "serie", "oferta", "concorrencia", "rendimento", "eficiencia")
     ]
     assert posicoes == sorted(posicoes), posicoes
 
@@ -379,11 +386,12 @@ H2_NA_ORDEM = [
     "Oferta por etapa",
     "Posição no município",
     "Rendimento",
+    "Eficiência por etapa",
     "Ranking municipal por matrícula",
 ]
 
 
-def test_casca_tem_cinco_h2_na_ordem_do_prototipo(client, repository):
+def test_casca_tem_seis_h2_na_ordem_do_prototipo(client, repository):
     html = _ficha_completa(client, repository)
 
     assert _estrutura(html).h2 == H2_NA_ORDEM
@@ -430,6 +438,15 @@ def test_literais_dos_paineis_vem_do_prototipo(client, repository):
         "do ano de referência.",
         "“Abandono” é a taxa oficial do INEP (tx_aband) e não é sinônimo de "
         "evasão do sistema.",
+        "ATU (alunos/turma), HAD (horas-aula diárias) e DSU (% docentes com "
+        "superior) são os valores oficiais do INEP; a razão alunos/docente é "
+        "própria do projeto (por vínculo). Presença dos indicadores no Censo "
+        "antes dos valores.",
+        "Os quatro estados de ausência são exclusivos e seguem a ordem sem dado "
+        "→ não se aplica → inconsistente → abaixo do porte; nenhum deles vira "
+        "zero. A presença (possui_atu, possui_had, possui_dsu) é tri-estado: "
+        "publicado, não publicado ou desconhecido — ausência de publicação não "
+        "é o mesmo que valor zero.",
         '<a class="botao botao--secundario" href="/app/comparar?escolas=31000001">'
         "Comparar com outra escola</a>",
     ):

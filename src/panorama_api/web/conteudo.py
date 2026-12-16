@@ -77,6 +77,82 @@ MOTIVO_SECAO_COMPETIDORES = (
 
 #: Rótulo do item de visão geral no subnav de seções.
 ROTULO_VISAO_GERAL = "Visão geral"
+#: Item do subnav que ancora a seção "Eficiência por etapa" (V9-E2). A âncora
+#: só existe porque a seção nasce com a ficha; a ordem é a do protótipo
+#: (depois de Visão geral).
+ROTULO_EFICIENCIA = "Eficiência"
+
+#: Etapas do painel "Eficiência por etapa", na ordem do protótipo 15/12
+#: (`dados.js` → `eficiencia.etapas`): total oficial + as cinco subetapas.
+ETAPAS_EFICIENCIA: tuple[tuple[str, str], ...] = (
+    ("bas", "Educação básica"),
+    ("creche", "Creche"),
+    ("pre", "Pré-escola"),
+    ("fund_ai", "Ensino fundamental I"),
+    ("fund_af", "Ensino fundamental II"),
+    ("med", "Ensino médio"),
+)
+
+#: Indicadores de presença do Censo (tri-estado `possui_*`): chave, nome e
+#: campo do `/v1`. `None` = não avaliado/desconhecido — nunca 0.
+PRESENCA_INDICADORES: tuple[tuple[str, str, str], ...] = (
+    ("atu", "ATU", "possui_atu"),
+    ("had", "HAD", "possui_had"),
+    ("dsu", "DSU", "possui_dsu"),
+)
+
+#: Texto e `title` literais do protótipo (`app.js` do design, tri-estado).
+PRESENCA_TEXTO: dict[str, str] = {
+    "sim": "publicado",
+    "nao": "não publicado",
+    "desconhecido": "desconhecido",
+}
+PRESENCA_TITULO: dict[str, str] = {
+    "sim": "possui_* = true: o INEP publica o indicador para a escola",
+    "nao": "possui_* = false: o indicador não é publicado para a escola",
+    "desconhecido": "possui_* = null: o Censo não informa se o indicador existe",
+}
+
+#: Marca e texto literal de cada estado de ausência do painel de eficiência
+#: (`ROTULOS_ESTADO` do `app.js` do protótipo). ``valor`` tem texto próprio.
+ESTADOS_AUSENCIA: dict[str, tuple[str, str]] = {
+    "sem-dado": ("∅", "sem dado"),
+    "nao-aplicavel": ("—", "não se aplica"),
+    "inconsistente": ("!", "inconsistente"),
+    "abaixo-porte": ("<10", "abaixo do porte"),
+}
+
+#: Motivos (vão no `title` da célula) — literais do protótipo quando existem,
+#: e o nome da flag de origem para que a ausência seja rastreável.
+MOTIVO_EFICIENCIA_BAS_ATU_HAD = (
+    "ATU, HAD e DSU são publicados por etapa; não há publicação oficial para o "
+    "total da educação básica."
+)
+MOTIVO_EFICIENCIA_BAS_DSU = "Não há DSU para o total; o indicador é por etapa."
+MOTIVO_EFICIENCIA_VALOR_AUSENTE = "valor ausente"
+MOTIVO_RAZAO_BAS_VALOR = (
+    "Matrícula BAS ÷ docentes BAS — razão exata do contrato (por vínculo)."
+)
+MOTIVO_RAZAO_BAS_MISSING = (
+    "is_razao_alunos_docente_missing — numerador ou denominador ausente na fonte."
+)
+MOTIVO_RAZAO_BAS_NAO_APLICAVEL = (
+    "is_razao_alunos_docente_nao_aplicavel — escola não oferta a etapa (0 ÷ 0)."
+)
+MOTIVO_RAZAO_BAS_INCONSISTENTE = (
+    "is_razao_alunos_docente_inconsistente — denominador 0 com numerador maior que 0."
+)
+MOTIVO_RAZAO_BAS_ABAIXO_PORTE = (
+    "is_razao_alunos_docente_abaixo_porte — matrícula da etapa abaixo do porte "
+    "mínimo (10)."
+)
+#: Lacuna medida (V9-E2): `/indicators` só publica `razao_alunos_docente` (BAS);
+#: a razão por etapa (`fato_escola_etapa_ano.razao_alunos_docente_aprox`) está
+#: fora da v1 e a consulta direta à tabela (1,55 GB) excede o teto de 256 MB.
+MOTIVO_RAZAO_ETAPA_SEM_DADO = (
+    "razão por etapa não é publicada pelo contrato atual "
+    "(fato_escola_etapa_ano fora da v1)"
+)
 #: Linha de orientação por âncoras dentro da própria página (sem JS).
 TEXTO_NESTA_PAGINA = "Nesta página:"
 
@@ -261,6 +337,10 @@ DEFINICOES: dict[str, str] = {
 #: explicação (a conferência com o JSON fica na metodologia).
 _AVISOS: dict[str, str] = {
     "IS_ABAIXO_PORTE": "Escola abaixo do porte mínimo de comparabilidade",
+    "SIGILO_AGREGADO": (
+        "Há célula sigilosa neste recorte: parte dos indicadores não é "
+        "publicada por sigilo estatístico"
+    ),
 }
 _AVISO_METODOLOGIA = "Etapas com metodologia não comparável em {ano}"
 _PREFIXO_METODOLOGIA = "METODOLOGIA_INCOMPARAVEL_"
@@ -322,8 +402,23 @@ __all__ = [
     "AVISO_METODOLOGIA_CODIGO",
     "DEFINICAO_CONCORRENCIA",
     "DEFINICOES",
+    "ESTADOS_AUSENCIA",
+    "ETAPAS_EFICIENCIA",
     "ETAPAS_ROTULOS",
     "ETAPA_PADRAO_MERCADO",
+    "MOTIVO_EFICIENCIA_BAS_ATU_HAD",
+    "MOTIVO_EFICIENCIA_BAS_DSU",
+    "MOTIVO_EFICIENCIA_VALOR_AUSENTE",
+    "MOTIVO_RAZAO_BAS_ABAIXO_PORTE",
+    "MOTIVO_RAZAO_BAS_INCONSISTENTE",
+    "MOTIVO_RAZAO_BAS_MISSING",
+    "MOTIVO_RAZAO_BAS_NAO_APLICAVEL",
+    "MOTIVO_RAZAO_BAS_VALOR",
+    "MOTIVO_RAZAO_ETAPA_SEM_DADO",
+    "PRESENCA_INDICADORES",
+    "PRESENCA_TEXTO",
+    "PRESENCA_TITULO",
+    "ROTULO_EFICIENCIA",
     "EXPLICACAO_ABAIXO_PORTE",
     "EXPLICACAO_METODOLOGIA_INCOMPARAVEL",
     "EXPLICACAO_OFERTA_DESCONHECIDA",

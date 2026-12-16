@@ -13,6 +13,17 @@
 <span class="oferta" data-estado="{{ estado }}"><span class="oferta__ponto" aria-hidden="true"></span>{{ valor | fmt_oferta }}</span>
 {%- endmacro %}
 
+{# Célula de eficiência no componente do protótipo (`celulaEscolar` do
+   `app.js` do design): valor ou estado de ausência (marca + texto), com o
+   motivo no `title` quando existe. `null` nunca vira zero. #}
+{% macro span_estado(celula) -%}
+{%- if celula.estado == "valor" -%}
+<span class="estado" data-estado="valor"{% if celula.motivo %} title="{{ celula.motivo }}"{% endif %}>{{ celula.texto }}</span>
+{%- else -%}
+<span class="estado" data-estado="{{ celula.estado }}"{% if celula.motivo %} title="{{ celula.motivo }}"{% endif %}><span class="estado__marca" aria-hidden="true">{{ celula.marca }}</span>{{ celula.texto }}</span>
+{%- endif -%}
+{%- endmacro %}
+
 {# A ficha exibe dado, então o rodapé único herda a nota de ausência (default). #}
 
 {# 
@@ -20,9 +31,10 @@
   (`panorama-escola-escola.html`), dados do SSR. `section#resumo` com os KPIs
   e o botão Comparar (exceção do dono) → `section#serie` → `div.duas-col`
   (`section#oferta` | `section#concorrencia`, só os dois) → `section#rendimento`
-  em largura total, fora da `.duas-col` → ranking municipal → `dl#meta-escola`
+  em largura total, fora da `.duas-col` → `section#eficiencia` (V9-E2) →
+  ranking municipal → `dl#meta-escola`
   → rodapé. Ordem dos `<h2>`: Série de matrículas · Oferta por etapa · Posição
-  no município · Rendimento · Ranking municipal por matrícula.
+  no município · Rendimento · Eficiência por etapa · Ranking municipal por matrícula.
 
   Um dado que a base não publica aparece como `sem dado` — nunca 0. Em
   especial a lista nominal de concorrentes do ranking: `mart_competidores`
@@ -213,6 +225,71 @@
     <div class="nota-metodo">
       <strong>Proxy de retenção líquida (não é taxa de evasão):</strong> <span id="proxy-retencao" class="mono">{% if indicador and indicador.retencao_liquida_proxy_pct is not none %}{{ indicador.retencao_liquida_proxy_pct | variacao_texto }}{% else %}<span class="sem-dado" title="proxy não calculado para este ano">sem dado</span>{% endif %}</span><br>O indicador mede saldo de matrícula dentro da própria escola; não mede saída de alunos do sistema. “Abandono” é a taxa oficial do INEP (tx_aband) e não é sinônimo de evasão do sistema.
     </div>
+  </section>
+
+  {# V9-E2 (`t_93b90712`): painel "Eficiência por etapa" literal ao protótipo
+     15/12 (`panorama-escola-escola.html:134-165`). Para escola pública/inativa
+     (ou privada sem linha na mart) a seção existe com o id `#eficiencia` e
+     mostra só "não se aplica" — sem tabela, legenda, nota nem consulta a
+     `get_school_indicators`. #}
+  <section class="painel" id="eficiencia" aria-labelledby="titulo-eficiencia">
+    <div class="painel__cabecalho">
+      <h2 id="titulo-eficiencia">Eficiência por etapa</h2>
+      <p class="painel__nota">ATU (alunos/turma), HAD (horas-aula diárias) e DSU (% docentes com superior) são os valores oficiais do INEP; a razão alunos/docente é própria do projeto (por vínculo). Presença dos indicadores no Censo antes dos valores.</p>
+    </div>
+    {% if motivo_eficiencia %}
+    <div class="definicao"><strong>{{ nao_se_aplica_titulo }}.</strong> {{ motivo_eficiencia }}</div>
+    {% else %}
+    {% if aviso_sigilo_eficiencia %}
+    <div class="aviso">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 9v5"/><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none"/></svg>
+      <p>{{ texto_aviso_sigilo }}</p>
+    </div>
+    {% endif %}
+    <div class="presenca" id="presenca-indicadores" aria-label="Presença dos indicadores oficiais (possui_atu, possui_had, possui_dsu)">
+      <p class="presenca__titulo">Presença no Censo <small>possui_atu · possui_had · possui_dsu</small></p>
+      <ul class="presenca__lista">
+        {% for item in eficiencia.presenca %}
+        <li><span class="presenca__nome">{{ item.nome }}</span><span class="oferta" data-estado="{{ item.estado }}" title="{{ item.titulo }}"><span class="oferta__ponto" aria-hidden="true"></span>{{ item.texto }}</span></li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div class="tabela-rolagem" role="region" aria-label="Eficiência por etapa (tabela com rolagem)" tabindex="0">
+      <table class="tabela tabela--eficiencia">
+        <caption>Indicadores de eficiência no ano de referência</caption>
+        <thead>
+          <tr>
+            <th scope="col">Etapa</th>
+            <th scope="col" class="num">ATU <small>alunos/turma</small></th>
+            <th scope="col" class="num">HAD <small>horas-aula/dia</small></th>
+            <th scope="col" class="num">DSU <small>% docentes com superior</small></th>
+            <th scope="col" class="num">Razão alunos/docente</th>
+          </tr>
+        </thead>
+        <tbody id="corpo-eficiencia">
+          {% for linha in eficiencia.linhas %}
+          <tr{% if linha.classe %} class="{{ linha.classe }}"{% endif %}>
+            <th scope="row">{{ linha.rotulo }}</th>
+            <td class="num">{{ span_estado(linha.atu) }}</td>
+            <td class="num">{{ span_estado(linha.had) }}</td>
+            <td class="num">{{ span_estado(linha.dsu) }}</td>
+            <td class="num">{{ span_estado(linha.razao) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <ul class="legenda-estados" aria-label="Legenda dos estados de ausência">
+      <li><span class="estado" data-estado="valor">9,80</span> valor publicado</li>
+      <li><span class="estado" data-estado="sem-dado"><span class="estado__marca" aria-hidden="true">∅</span>sem dado</span> ausência na fonte (missing)</li>
+      <li><span class="estado" data-estado="nao-aplicavel"><span class="estado__marca" aria-hidden="true">—</span>não se aplica</span> escola não oferta a etapa (0 ÷ 0)</li>
+      <li><span class="estado" data-estado="inconsistente"><span class="estado__marca" aria-hidden="true">!</span>inconsistente</span> denominador 0 com numerador maior que 0</li>
+      <li><span class="estado" data-estado="abaixo-porte"><span class="estado__marca" aria-hidden="true">&lt;10</span>abaixo do porte</span> matrícula da etapa menor que 10</li>
+    </ul>
+    <div class="nota-metodo">
+      <strong>Como ler:</strong> a razão alunos/docente da educação básica é exata; a de cada etapa é uma <em>aproximação</em> (o docente que leciona em várias etapas é contado em cada uma). A razão conta cada docente uma vez em cada escola (vínculo), não considera carga horária e mede intensidade de pessoal, não qualidade. Os quatro estados de ausência são exclusivos e seguem a ordem sem dado → não se aplica → inconsistente → abaixo do porte; nenhum deles vira zero. A presença (possui_atu, possui_had, possui_dsu) é tri-estado: publicado, não publicado ou desconhecido — ausência de publicação não é o mesmo que valor zero.
+    </div>
+    {% endif %}
   </section>
 
   {% if not motivo_concorrencia %}

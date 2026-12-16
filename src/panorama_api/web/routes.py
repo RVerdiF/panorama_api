@@ -58,8 +58,10 @@ from panorama_api.web.conteudo import (
 )
 from panorama_api.web.escola import (
     AVISO_ABAIXO_PORTE,
+    AVISO_SIGILO_AGREGADO,
     contexto_comparacao,
     contexto_concorrencia_na_ficha,
+    contexto_eficiencia,
     contexto_visao_geral,
     item_mais_recente,
     kpis_da_escola,
@@ -886,6 +888,7 @@ def escola(co_entidade: str, request: Request, ano: int | None = None) -> Respon
     indicador = None
     competicao = None
     aviso_abaixo_porte = False
+    aviso_sigilo = False
     if contexto["motivo_concorrencia"] is None:
         try:
             resposta_indicadores = dados.indicadores_escola(
@@ -902,6 +905,7 @@ def escola(co_entidade: str, request: Request, ano: int | None = None) -> Respon
                 recente_indicador.competicao if recente_indicador is not None else None
             )
             aviso_abaixo_porte = AVISO_ABAIXO_PORTE in resposta_indicadores.meta.avisos
+            aviso_sigilo = AVISO_SIGILO_AGREGADO in resposta_indicadores.meta.avisos
 
     contexto["kpis"] = kpis_da_escola(
         recente=contexto["recente"], item=indicador, competicao=competicao
@@ -912,6 +916,15 @@ def escola(co_entidade: str, request: Request, ano: int | None = None) -> Respon
             competicao=competicao,
             cabecalho=contexto["cabecalho"],
             aviso_abaixo_porte=aviso_abaixo_porte,
+        )
+    )
+    # V9-E2: painel "Eficiência por etapa" lê o MESMO indicador já consultado
+    # acima (zero consulta nova; pública/inativa não pesquisa indicadores).
+    contexto.update(
+        contexto_eficiencia(
+            item=indicador,
+            motivo=contexto["motivo_concorrencia"],
+            aviso_sigilo=aviso_sigilo,
         )
     )
     return templates().TemplateResponse(request, "escola.html", contexto)
