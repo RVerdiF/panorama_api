@@ -30,7 +30,11 @@ from panorama_api.core.errors import bad_request, invalid
 from panorama_api.schemas.competitors import CompetitorsResponse
 from panorama_api.schemas.indicators import IndicatorsResponse
 from panorama_api.schemas.markets import MarketsResponse, ShareResponse
-from panorama_api.schemas.schools import HistoryResponse, SchoolsResponse
+from panorama_api.schemas.schools import (
+    EvolutionResponse,
+    HistoryResponse,
+    SchoolsResponse,
+)
 from panorama_api.services import markets as service_markets
 from panorama_api.services import schools as service_schools
 from panorama_api.services import indice as service_indice
@@ -293,6 +297,20 @@ def concorrentes_escola(
     )
 
 
+def evolucao_escola(
+    request: Request,
+    *,
+    co_entidade: str,
+) -> EvolutionResponse:
+    """Mudanças de atributo da escola (= ``GET /v1/schools/{id}/evolution``)."""
+    entidade = validation.co_entidade(co_entidade)
+
+    repository, settings = fonte(request)
+    return service_schools.school_evolution(
+        repository, settings, co_entidade=entidade
+    )
+
+
 def mercado(
     request: Request,
     *,
@@ -371,6 +389,7 @@ __all__ = [
     "buscar_escolas",
     "buscar_escolas_recorte",
     "concorrentes_escola",
+    "evolucao_escola",
     "fonte",
     "historico_escola",
     "indicadores_escola",

@@ -228,6 +228,19 @@ def indicator_row(**overrides: Any) -> dict[str, Any]:
     return row
 
 
+def evolution_row(**overrides: Any) -> dict[str, Any]:
+    """Linha de `mart_escola` para `/evolution` (flags NULL por padrão)."""
+    row = null_row(
+        "mart_escola",
+        co_entidade="31000001",
+        nu_ano_censo=2025,
+        is_mg=True,
+        n_etapas_metodologia_incomparavel=0,
+    )
+    row.update(overrides)
+    return row
+
+
 def competidor_row(**overrides: Any) -> dict[str, Any]:
     row = null_row(
         "mart_competidores",

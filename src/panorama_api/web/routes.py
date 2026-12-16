@@ -55,6 +55,7 @@ from panorama_api.web.conteudo import (
     UNIVERSOS,
     anos_publicados,
     rotulo_etapa,
+    traduzir_aviso,
 )
 from panorama_api.web.escola import (
     AVISO_ABAIXO_PORTE,
@@ -62,6 +63,7 @@ from panorama_api.web.escola import (
     contexto_comparacao,
     contexto_concorrencia_na_ficha,
     contexto_eficiencia,
+    contexto_mudancas,
     contexto_visao_geral,
     item_mais_recente,
     kpis_da_escola,
@@ -927,6 +929,25 @@ def escola(co_entidade: str, request: Request, ano: int | None = None) -> Respon
             aviso_sigilo=aviso_sigilo,
         )
     )
+    # V9-E3: painel "Mudanças ao longo do tempo". Consulta `/evolution` uma vez
+    # por render para TODA escola (privada, pública ou inativa); 404 (escola em
+    # MG sem linha no mart) vira "sem dado" explicado na seção, e 503 sobe e
+    # derruba a página inteira como o resto da ficha.
+    evolucao = None
+    try:
+        evolucao = dados.evolucao_escola(request, co_entidade=co_entidade)
+    except ProblemError as erro:
+        if erro.code is not ErrorCode.NAO_ENCONTRADO:
+            raise
+    contexto.update(contexto_mudancas(evolucao))
+    if evolucao is not None:
+        existentes = {aviso["codigo"] for aviso in contexto["meta"]["avisos"]}
+        for codigo in evolucao.meta.avisos:
+            if codigo not in existentes:
+                contexto["meta"]["avisos"].append(
+                    {"codigo": codigo, "texto": traduzir_aviso(codigo)}
+                )
+                existentes.add(codigo)
     return templates().TemplateResponse(request, "escola.html", contexto)
 
 

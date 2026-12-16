@@ -746,7 +746,7 @@ def test_barra_share_formata_e_limita_o_valor():
 
 def test_custo_de_consultas_nao_muda_com_ancora_e_paginacao():
     """A âncora e a paginação derivam do que já veio: nenhuma consulta nova."""
-    from tests.unit.conftest import history_row
+    from tests.unit.conftest import evolution_row, history_row
 
     repo = FakeRepository(
         municipios=[municipio_row()],
@@ -755,11 +755,16 @@ def test_custo_de_consultas_nao_muda_com_ancora_e_paginacao():
             share_row(nu_ano_censo=2025, etapa="bas", id_entidade="31000001")
         ],
         history=[history_row()],
+        evolution=[evolution_row()],
     )
     cliente = _client(repo)
 
     _html(cliente.get("/app/escolas/31000001"))
-    assert [nome for nome, _ in repo.calls] == ["get_school_history"]
+    # V9-E3: a ficha consulta `history` e `evolution` (pública/inativa = 2).
+    assert [nome for nome, _ in repo.calls] == [
+        "get_school_history",
+        "get_school_evolution",
+    ]
 
     repo.calls.clear()
     _html(cliente.get(MERCADO))

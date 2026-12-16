@@ -29,6 +29,7 @@ from panorama_api.schemas.indicators import Indicators, IndicatorsResponse
 from panorama_api.web.conteudo import MOTIVO_RAZAO_ETAPA_SEM_DADO, traduzir_aviso
 from tests.unit.conftest import (
     competidor_row,
+    evolution_row,
     history_row,
     indicator_row,
     school_row,
@@ -45,6 +46,7 @@ H2_NA_ORDEM = [
     "Posição no município",
     "Rendimento",
     "Eficiência por etapa",
+    "Mudanças ao longo do tempo",
     "Ranking municipal por matrícula",
 ]
 
@@ -74,6 +76,7 @@ def _ficha(client, repository, **indicador) -> str:
     ]
     repository.indicators = [indicator_row(**indicador)]
     repository.competidores = [competidor_row()]
+    repository.evolution = [evolution_row()]
     return _html(client.get(ESCOLA))
 
 
@@ -437,13 +440,14 @@ def test_razao_por_etapa_e_sem_dado_com_title_fixo_nos_cinco_niveis(client, repo
 # -- consultas e não privada/ativa --------------------------------------------
 
 
-def test_privada_ativa_mantem_as_tres_leituras_de_e1(client, repository):
+def test_privada_ativa_mantem_as_leituras_de_e1_mais_evolution(client, repository):
     html = _ficha(client, repository)
 
     assert _leituras(repository) == [
         "get_school_history",
         "get_school_indicators",
         "get_school_competidores",
+        "get_school_evolution",
     ]
     assert "get_school" not in _leituras(repository)
     assert '<tbody id="corpo-eficiencia">' in _secao(html)
@@ -469,11 +473,12 @@ def test_publica_ou_inativa_so_mostra_nao_se_aplica_sem_consultar(
     ]
     repository.indicators = [indicator_row()]
     repository.competidores = [competidor_row()]
+    repository.evolution = [evolution_row()]
 
     html = _html(client.get(ESCOLA))
     secao = _secao(html)
 
-    assert _leituras(repository) == ["get_school_history"]
+    assert _leituras(repository) == ["get_school_history", "get_school_evolution"]
     assert f'<div class="definicao"><strong>Não se aplica.</strong> {motivo}</div>' in secao
     # Sem thead/tbody de linhas, sem presença, legenda ou nota de método.
     for proibido in (
@@ -493,6 +498,7 @@ def test_privada_ativa_sem_linha_na_mart_mostra_nao_se_aplica(client, repository
         history_row(nu_ano_censo=2025, tp_dependencia="4", tp_situacao_funcionamento="1")
     ]
     repository.indicators = []
+    repository.evolution = [evolution_row()]
 
     html = _html(client.get(ESCOLA))
     secao = _secao(html)
@@ -507,6 +513,7 @@ def test_privada_ativa_sem_linha_na_mart_mostra_nao_se_aplica(client, repository
     assert set(leituras) <= {
         "get_school_history",
         "get_school_indicators",
+        "get_school_evolution",
         "get_school",
     }
 
