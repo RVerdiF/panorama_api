@@ -63,6 +63,7 @@ from panorama_api.web.escola import (
     contexto_comparacao,
     contexto_concorrencia_na_ficha,
     contexto_eficiencia,
+    contexto_localizacao,
     contexto_mudancas,
     contexto_visao_geral,
     item_mais_recente,
@@ -948,6 +949,17 @@ def escola(co_entidade: str, request: Request, ano: int | None = None) -> Respon
                     {"codigo": codigo, "texto": traduzir_aviso(codigo)}
                 )
                 existentes.add(codigo)
+    # V9-E4: painel "Localização". `localizacao_escola` faz 2 leituras
+    # (`school_exists` + `get_school_location`) para TODA escola; 404 (escola
+    # sem linha em MG) vira a seção com `sem dado` — sem bloco inventado — e
+    # 503 sobe e derruba a página inteira, como o resto da ficha.
+    localizacao = None
+    try:
+        localizacao = dados.localizacao_escola(request, co_entidade=co_entidade)
+    except ProblemError as erro:
+        if erro.code is not ErrorCode.NAO_ENCONTRADO:
+            raise
+    contexto.update(contexto_localizacao(localizacao))
     return templates().TemplateResponse(request, "escola.html", contexto)
 
 

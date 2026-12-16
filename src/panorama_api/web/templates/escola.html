@@ -31,6 +31,13 @@
 <span class="flag" data-estado="{{ flag.estado }}"{% if flag.titulo %} title="{{ flag.titulo }}"{% endif %}><span class="flag__marca" aria-hidden="true">{{ flag.marca }}</span>{{ flag.texto }}</span>
 {%- endmacro %}
 
+{# Valor do painel `#localizacao` (V9-E4): ausência (`None`, ``""`` ou NaN
+   já normalizados em `web/escola.py`) vira `span.sem-dado`, nunca `0` nem
+   `None`; o texto presente sai escapado pelo Jinja. #}
+{% macro span_localizacao(valor) -%}
+{%- if valor is none -%}<span class="sem-dado">sem dado</span>{%- else -%}{{ valor }}{%- endif -%}
+{%- endmacro %}
+
 {# A ficha exibe dado, então o rodapé único herda a nota de ausência (default). #}
 
 {# 
@@ -39,10 +46,11 @@
   e o botão Comparar (exceção do dono) → `section#serie` → `div.duas-col`
   (`section#oferta` | `section#concorrencia`, só os dois) → `section#rendimento`
   em largura total, fora da `.duas-col` → `section#eficiencia` (V9-E2) →
-  `section#mudancas` (V9-E3) → ranking municipal → `dl#meta-escola`
-  → rodapé. Ordem dos `<h2>`: Série de matrículas · Oferta por etapa · Posição
-  no município · Rendimento · Eficiência por etapa · Mudanças ao longo do
-  tempo · Ranking municipal por matrícula.
+  `section#mudancas` (V9-E3) → `section#localizacao` (V9-E4) → ranking
+  municipal → `dl#meta-escola` → rodapé. Ordem dos `<h2>`: Série de
+  matrículas · Oferta por etapa · Posição no município · Rendimento ·
+  Eficiência por etapa · Mudanças ao longo do tempo · Localização · Ranking
+  municipal por matrícula.
 
   Um dado que a base não publica aparece como `sem dado` — nunca 0. Em
   especial a lista nominal de concorrentes do ranking: `mart_competidores`
@@ -348,6 +356,52 @@
       <strong>Como ler:</strong> <em>sem base</em> (null) significa que não houve comparação — primeiro ano da série, retorno após lacuna ou oferta desconhecida em um dos dois anos; <em>igual</em> (false) só aparece quando a comparação aconteceu. A flag de oferta ignora PROF e EJA na transição 2024→2025 (quebra metodológica do INEP). Em 2025 a oferta desta escola é desconhecida, então a comparação de oferta fica sem base.
     </div>
     {% endif %}
+  </section>
+
+  {# V9-E4 (`t_6ca43b7f`): painel "Localização" literal ao protótipo 15/12
+     (`panorama-escola-escola.html:199-211`), entre `#mudancas` e o ranking.
+     Sem mapa embutido: nenhum tile, iframe, script ou domínio externo de mapa
+     — a CSP não muda. O link para o OpenStreetMap só sai com
+     `is_geolocalizada` verdadeiro e latitude/longitude presentes; ausência é
+     `sem dado`, nunca 0 nem None. #}
+  <section class="painel" id="localizacao" aria-labelledby="titulo-localizacao">
+    <div class="painel__cabecalho">
+      <h2 id="titulo-localizacao">Localização</h2>
+      <p class="painel__nota">Endereço e coordenada de origem (rota /location) com precisão e qualidade do geocode.</p>
+    </div>
+    <div class="localizacao">
+      <div class="grupos-oferta" id="localizacao-dados">
+        <div class="grupo-oferta">
+          <p class="grupo-oferta__titulo">Endereço e coordenada <small>GET /v1/schools/{id}/location</small></p>
+          <dl>
+            <div><dt>Endereço de origem (endereco_origem)</dt><dd class="cad-dd">{{ span_localizacao(localizacao.endereco_origem) }}</dd></div>
+            <div><dt>Ano do endereço (ano_endereco_origem)</dt><dd>{{ span_localizacao(localizacao.ano_endereco_origem) }}</dd></div>
+            <div><dt>Latitude</dt><dd>{{ span_localizacao(localizacao.latitude) }}</dd></div>
+            <div><dt>Longitude</dt><dd>{{ span_localizacao(localizacao.longitude) }}</dd></div>
+            <div><dt>Precisão do geocode</dt><dd>{{ span_localizacao(localizacao.precisao) }}</dd></div>
+            <div><dt>Confiança (confidence_score)</dt><dd>{{ span_localizacao(localizacao.confianca) }}</dd></div>
+            <div><dt>Geocodificador</dt><dd>{{ span_localizacao(localizacao.geocoder) }}</dd></div>
+            <div><dt>Geolocalizada (is_geolocalizada)</dt><dd>{{ span_localizacao(localizacao.geolocalizada) }}</dd></div>
+          </dl>
+        </div>
+      </div>
+      <aside class="localizacao__acao" id="localizacao-acao" aria-label="Ação de mapa">
+        {% if localizacao.needs_review %}
+        <div class="aviso"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 9v5"/><circle cx="12" cy="16.5" r="1" fill="currentColor" stroke="none"/></svg><p>Coordenada marcada para revisão (needs_review = {{ localizacao.needs_review }}): ausente, fora dos limites ou confiança abaixo de 0,7.</p></div>
+        {% endif %}
+        {% if localizacao.url_osm %}
+        <p class="localizacao__rotulo">Coordenada de origem</p>
+        <p class="localizacao__coord mono">{{ localizacao.coord }}</p>
+        <a class="botao botao--secundario" href="{{ localizacao.url_osm }}" target="_blank" rel="noopener noreferrer">Abrir no OpenStreetMap ↗</a>
+        <p class="localizacao__nota">O mapa não é embutido: nenhum tile ou domínio externo de mapa é carregado nesta tela.</p>
+        {% else %}
+        <p class="localizacao__rotulo">Mapa</p><p class="localizacao__nota"><span class="sem-dado">sem dado</span> de coordenada — não há mapa a abrir.</p>
+        {% endif %}
+      </aside>
+    </div>
+    <div class="nota-metodo">
+      <strong>Decisão de produto:</strong> o mapa embutido fica de fora — a seção não carrega tiles, script nem domínio externo de mapa, então não exige mudança de CSP e não depende de disponibilidade de terceiros. A consulta é só a <code>/location</code> (custo medido de 15,8 MB, duas consultas), e a ação é abrir a coordenada no OpenStreetMap em outra aba quando <code>is_geolocalizada</code> é verdadeiro. Ausência de coordenada ou de endereço aparece como <span class="sem-dado">sem dado</span>, nunca como zero.
+    </div>
   </section>
 
   {% if not motivo_concorrencia %}

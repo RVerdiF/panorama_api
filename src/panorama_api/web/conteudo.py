@@ -83,6 +83,9 @@ ROTULO_VISAO_GERAL = "Visão geral"
 ROTULO_EFICIENCIA = "Eficiência"
 #: Item do subnav que ancora a seção "Mudanças ao longo do tempo" (V9-E3).
 ROTULO_MUDANCAS = "Mudanças"
+#: Item do subnav que ancora a seção "Localização" (V9-E4), entre Mudanças e
+#: o mercado, como no protótipo 15/12.
+ROTULO_LOCALIZACAO = "Localização"
 
 #: Flag de mudança tri-estado do painel `#mudancas` (V9-E3): campo do
 #: contrato + rótulo da coluna, na ordem do protótipo 15/12.
@@ -450,6 +453,7 @@ __all__ = [
     "MOTIVO_SEM_EVOLUCAO",
     "MUDANCA_ESTADOS",
     "ROTULO_EFICIENCIA",
+    "ROTULO_LOCALIZACAO",
     "ROTULO_MUDANCAS",
     "TITULO_SEM_BASE",
     "EXPLICACAO_ABAIXO_PORTE",
