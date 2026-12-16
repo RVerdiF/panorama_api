@@ -3,8 +3,9 @@
 Cobre o HTML renderizado de verdade (``TestClient`` + ``FakeRepository``, sem
 rede/BigQuery) contra os critérios binários do card:
 
-* ordem: ``#cadastro`` depois de ``#localizacao`` e antes do ranking, com 9
-  ``<h2>`` na ordem do protótipo (inclui ``Detalhe cadastral``);
+* ordem: ``#cadastro`` depois de ``#localizacao`` e antes do ranking, com 10
+  ``<h2>`` na ordem do protótipo (inclui ``Detalhe cadastral`` e
+  ``Espaço reservado — ENEM e POF``);
 * markup literal do protótipo 15/12 (``panorama-escola-escola.html:213-222``):
   ``section#cadastro``, ``#titulo-cadastro``, ``p.painel__nota``,
   ``div#cadastro-conteudo.grupos-oferta.grupos-oferta--duas``, 5 grupos
@@ -59,6 +60,7 @@ H2_NA_ORDEM = [
     "Mudanças ao longo do tempo",
     "Localização",
     "Detalhe cadastral",
+    "Espaço reservado — ENEM e POF",
     "Ranking municipal por matrícula",
 ]
 
