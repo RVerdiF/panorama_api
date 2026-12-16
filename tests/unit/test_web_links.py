@@ -192,9 +192,9 @@ def test_mercado_sem_share_nao_inventa_linha_nem_link(client_links, repo_links):
 
 
 def test_escola_municipio_e_texto_no_tela_sub_e_link_na_trilha(client_links):
-    """V4-L: a identificação é texto (sem `<a>`); o caminho ao mercado vive na
-    trilha e no subnav (`a.subnav__saida`). P3: `p.tela-sub` volta ao literal
-    do protótipo e a identificação é linha própria, sem a classe `tela-sub`."""
+    """V4-L/V9-E1: a identificação app-only saiu do cabeçalho; o caminho ao
+    mercado vive na trilha e no subnav (`a.subnav__saida`); `p.tela-sub` é o
+    literal do protótipo."""
     html = _html(client_links.get(ESCOLA))
 
     # Trilha linka o município para o mercado (critério 4 do card).
@@ -206,12 +206,10 @@ def test_escola_municipio_e_texto_no_tela_sub_e_link_na_trilha(client_links):
         "Como evoluíram as matrículas e a oferta por etapa, qual o rendimento "
         "— e como a escola se posiciona no município."
     )
-    # A identificação fica fora da `tela-sub`, sem link cru.
-    identificacao = re.search(r"<p>\s*(Escola <code>.*?</p>)", html, flags=re.S)
-    assert identificacao is not None, "identificação ausente"
-    assert "<a" not in identificacao.group(1)
-    assert "BELO HORIZONTE" in identificacao.group(1)
-    assert f"código IBGE <code>{MUNICIPIO}</code>" in identificacao.group(1)
+    # V9-E1: o parágrafo `<p>Escola <code>…</code> … (código IBGE …)</p>` não
+    # existe no protótipo e saiu da casca.
+    assert "Escola <code>" not in html
+    assert "código IBGE" not in html
 
 
 def test_escola_ver_todas_aponta_direto_para_a_ancora(client_links):

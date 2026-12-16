@@ -23,6 +23,7 @@ Cobre o que o card exige como verificável sobre o HTML renderizado:
 
 from __future__ import annotations
 
+from html.parser import HTMLParser
 import re
 
 import pytest
@@ -30,7 +31,12 @@ import pytest
 from panorama_api.contract import OFERTA_ETAPAS
 from panorama_api.core.errors import UpstreamUnavailable
 from panorama_api.web.filters import fmt_ano
-from tests.unit.conftest import history_row, indicator_row, school_row
+from tests.unit.conftest import (
+    competidor_row,
+    history_row,
+    indicator_row,
+    school_row,
+)
 
 ESCOLA = "/app/escolas/31000001"
 #: Termos proibidos como vocabulário de comparação geográfica (escopo-adiado-v1).
@@ -40,9 +46,9 @@ METODOS_PRIVADAS = ("get_school_indicators", "get_school_competidores", "get_sch
 #: Rótulo do item ativo do subnav na Visão geral (âncora interna, card V2).
 SUBNAV_VISAO_GERAL = '<a href="#resumo" aria-current="page">Visão geral</a>'
 
-#: Teto de peso da ficha fundida (KPIs + série + oferta/rendimento + posição +
-#: ranking): card V2 `t_cbd54a92`. A ficha deixou de ser "só o history".
-TETO_HTML_BYTES = 40 * 1024
+#: Teto de peso da ficha fundida (KPIs + série + oferta/posição + rendimento +
+#: ranking): orçamento V9 (card `t_c408fe7b`) — 50 KB.
+TETO_HTML_BYTES = 50 * 1024
 
 #: Escola real do card F11 (COL COTEMIG BARROCA, BH): `qt_mat_creche = 0`.
 COTEMIG = "31005371"
@@ -115,6 +121,87 @@ def _cotemig(client, repository) -> str:
     return _html(client.get(COTEMIG_URL))
 
 
+#: Tags vazias do HTML (não entram na pilha do parser de estrutura).
+_VOID = frozenset(
+    {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+)
+
+
+class _EstruturaDaFicha(HTMLParser):
+    """Fatos de estrutura do DOM renderizado: `<h2>`, `.duas-col` e ids."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.pilha: list[dict] = []
+        self.h2: list[str] = []
+        self._em_h2 = False
+        self._texto_h2: list[str] = []
+        self.ids_em_duas_col: set[str] = set()
+        self.filhos_duas_col: list[str] = []
+        self.duas_col_fechada = False
+        self.rendimento_depois_da_duas_col = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag in _VOID:
+            return
+        a = dict(attrs)
+        classes = (a.get("class") or "").split()
+        pai = self.pilha[-1] if self.pilha else None
+        no = {
+            "tag": tag,
+            "id": a.get("id"),
+            "classes": classes,
+            "duas_col": "duas-col" in classes,
+            "em_duas_col": "duas-col" in classes
+            or bool(pai and pai["em_duas_col"]),
+        }
+        if no["id"] == "rendimento":
+            self.rendimento_depois_da_duas_col = self.duas_col_fechada
+        if no["em_duas_col"] and no["id"]:
+            self.ids_em_duas_col.add(no["id"])
+        if pai is not None and pai["duas_col"] and not no["duas_col"]:
+            self.filhos_duas_col.append(no["id"] or f"<{tag}>")
+        if tag == "h2":
+            self._em_h2 = True
+            self._texto_h2 = []
+        self.pilha.append(no)
+
+    def handle_startendtag(self, tag, attrs):
+        return
+
+    def handle_endtag(self, tag):
+        for i in range(len(self.pilha) - 1, -1, -1):
+            if self.pilha[i]["tag"] == tag:
+                no = self.pilha[i]
+                del self.pilha[i:]
+                if no["duas_col"]:
+                    self.duas_col_fechada = True
+                break
+        if tag == "h2" and self._em_h2:
+            self.h2.append(" ".join("".join(self._texto_h2).split()))
+            self._em_h2 = False
+            self._texto_h2 = []
+
+    def handle_data(self, data):
+        if self._em_h2:
+            self._texto_h2.append(data)
+
+
+def _estrutura(html: str) -> _EstruturaDaFicha:
+    parser = _EstruturaDaFicha()
+    parser.feed(html)
+    parser.close()
+    return parser
+
+
+def _ficha_completa(client, repository, **indicador) -> str:
+    """Ficha da privada ativa com indicadores e competidores (5 `<h2>`)."""
+    repository.history = _serie(2025)
+    repository.indicators = [indicator_row(**indicador)]
+    repository.competidores = [competidor_row()]
+    return _html(client.get(ESCOLA))
+
+
 # -- 1 consulta: a ficha não paga indicadores ao abrir ------------------------
 
 
@@ -128,12 +215,17 @@ def test_escola_privada_ativa_faz_historico_e_indicadores(client, repository):
     # `history` alimenta série/oferta/rendimento; `indicators` alimenta KPIs,
     # posição e ranking. Nenhuma leitura de identidade (`get_school`).
     leituras = _leituras(repository)
-    assert leituras[0] == "get_school_history"
-    assert "get_school_indicators" in leituras
+    assert leituras == [
+        "get_school_history",
+        "get_school_indicators",
+        "get_school_competidores",
+    ]
     assert "get_school" not in leituras
-    # A seção existe para esta escola: o subnav aponta para a âncora.
-    assert '<a href="#concorrencia">Indicadores e concorrência</a>' in html
     assert "Série de matrículas" in html
+    # V9-E1: o item "Indicadores e concorrência" saiu do subnav; a seção virou
+    # "Posição no município" (#concorrencia continua sendo o id).
+    assert "Indicadores e concorrência" not in html
+    assert 'id="concorrencia"' in html
 
 
 def test_escola_publica_faz_uma_consulta_e_nao_linka_concorrencia(client, repository):
@@ -233,20 +325,23 @@ def test_subnav_marca_a_visao_geral_como_pagina_atual(client, repository):
     assert "<ul>" not in subnav.group(0)
     assert "<li>" not in subnav.group(0)
     assert 'role="tablist"' not in html
-    assert '<a href="#concorrencia">Indicadores e concorrência</a>' in html
-    assert '<a href="/app/mercados/3106200" class="subnav__saida">Mercado de BELO HORIZONTE →</a>' in html
+    # V9-E1: sem o item "Indicadores e concorrência" (âncora #concorrencia
+    # continua na página); só Visão geral + saída para o mercado.
+    assert "Indicadores e concorrência" not in subnav.group(0)
+    assert subnav.group(0).count("<a ") == 2
+    assert '<a href="/app/mercados/3106200" class="subnav__saida">Mercado de BELO HORIZONTE →</a>' in subnav.group(0)
 
 
 def test_visao_geral_tem_os_ids_de_contrato_na_ordem_e_ancoras(client, repository):
     html = _cotemig(client, repository)
 
-    # Card V2: o subnav aponta para as âncoras internas, não para rotas.
+    # V9-E1: o subnav só linka a âncora #resumo (o id #concorrencia continua).
     for ancora in ("#resumo", "#concorrencia"):
-        assert f'href="{ancora}"' in html, ancora
-    # A ordem é contrato: resumo → série → oferta → rendimento → concorrência.
+        assert f'id="{ancora[1:]}"' in html, ancora
+    # A ordem é contrato: resumo → série → oferta/concorrência → rendimento.
     posicoes = [
         html.index(f'id="{secao}"')
-        for secao in ("resumo", "serie", "oferta", "rendimento", "concorrencia")
+        for secao in ("resumo", "serie", "oferta", "concorrencia", "rendimento")
     ]
     assert posicoes == sorted(posicoes), posicoes
 
@@ -274,6 +369,86 @@ def test_ids_de_contrato_sobrevivem_a_uma_serie_sem_oferta_nem_rendimento(
 
     for secao in ("oferta", "serie", "rendimento"):
         assert f'id="{secao}"' in html, secao
+
+
+# -- V9-E1: casca literal do protótipo 15/12 ----------------------------------
+
+
+H2_NA_ORDEM = [
+    "Série de matrículas",
+    "Oferta por etapa",
+    "Posição no município",
+    "Rendimento",
+    "Ranking municipal por matrícula",
+]
+
+
+def test_casca_tem_cinco_h2_na_ordem_do_prototipo(client, repository):
+    html = _ficha_completa(client, repository)
+
+    assert _estrutura(html).h2 == H2_NA_ORDEM
+
+
+def test_rendimento_fica_fora_e_depois_da_duas_col_com_oferta_e_posicao(
+    client, repository
+):
+    html = _ficha_completa(client, repository)
+    estrutura = _estrutura(html)
+
+    # `.duas-col` tem exatamente dois filhos: #oferta e #concorrencia.
+    assert estrutura.filhos_duas_col == ["oferta", "concorrencia"]
+    assert "rendimento" not in estrutura.ids_em_duas_col
+    assert estrutura.rendimento_depois_da_duas_col is True
+
+
+def test_cabecalho_nao_tem_o_paragrafo_app_only(client, repository):
+    html = _ficha_completa(client, repository)
+
+    assert "Escola <code>" not in html
+    assert "código IBGE" not in html
+    assert (
+        '<p class="tela-sub">Como evoluíram as matrículas e a oferta por etapa, '
+        "qual o rendimento — e como a escola se posiciona no município.</p>"
+    ) in html
+
+
+def test_literais_dos_paineis_vem_do_prototipo(client, repository):
+    html = _ficha_completa(client, repository)
+
+    for trecho in (
+        "Três grupos distintos: o total oficial, as etapas que somam e as "
+        "modalidades que não somam.",
+        "Desconhecido</em> significa que o Censo não informou a oferta — não é o "
+        "mesmo que “não oferta”. Educação profissional é subconjunto do ensino "
+        "médio e educação especial é modalidade transversal: nenhuma das duas "
+        "soma ao total.",
+        "Percentual por ano — aprovação, reprovação e abandono. Em largura total "
+        "e com as sete colunas do produto; as colunas são ordenáveis.",
+        "Sempre municipal e no mesmo ano censitário dos indicadores.",
+        "<strong>Concorrência</strong> = escolas privadas ativas no mesmo "
+        "município e ano. O ranking de share usa a matrícula de educação básica "
+        "do ano de referência.",
+        "“Abandono” é a taxa oficial do INEP (tx_aband) e não é sinônimo de "
+        "evasão do sistema.",
+        '<a class="botao botao--secundario" href="/app/comparar?escolas=31000001">'
+        "Comparar com outra escola</a>",
+    ):
+        assert trecho in html, trecho
+
+
+def test_proxy_de_retencao_usa_indicador(client, repository):
+    html = _ficha_completa(client, repository, retencao_liquida_proxy_pct=98.5)
+    assert '<span id="proxy-retencao" class="mono">+98,5%</span>' in html
+
+
+def test_proxy_de_retencao_nulo_vira_sem_dado(client, repository):
+    html = _ficha_completa(client, repository, retencao_liquida_proxy_pct=None)
+    assert (
+        '<span id="proxy-retencao" class="mono"><span class="sem-dado" '
+        'title="proxy não calculado para este ano">sem dado</span></span>'
+    ) in html
+    assert "None" not in html
+    assert "nan" not in html.lower()
 
 
 # -- revalidação condicional: 304 sem consultar o repositório ----------------

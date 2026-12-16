@@ -59,9 +59,7 @@ from panorama_api.web.conteudo import (
 from panorama_api.web.escola import (
     AVISO_ABAIXO_PORTE,
     contexto_comparacao,
-    contexto_concorrencia,
     contexto_concorrencia_na_ficha,
-    contexto_concorrencia_nao_se_aplica,
     contexto_visao_geral,
     item_mais_recente,
     kpis_da_escola,
@@ -850,17 +848,15 @@ def metodologia(request: Request) -> Response:
     summary="Visão geral da escola: série, oferta e rendimento",
 )
 def escola(co_entidade: str, request: Request, ano: int | None = None) -> Response:
-    """Visão geral da escola (card F4; rota separada no NAV-2).
+    """Visão geral da escola (card F4; ficha consolidada na V2; casca V9-E1).
 
-    A série de `history` é a **única** consulta: cabeçalho, identificação,
-    oferta do ano recente, série e rendimento saem dela. Indicadores e
-    comparação municipal vivem em :func:`escola_concorrencia`
-    (`/app/escolas/{id}/concorrencia`), para que abrir a ficha custe 1 consulta
-    ao BigQuery em vez de 3 (spec §5).
-
-    Quando o item mais recente da série diz que a escola não é privada ativa, a
-    página explica que a seção de indicadores não se aplica — sem consultar as
-    marts privadas (falha fechada) e sem esconder a ausência.
+    A série de `history` alimenta cabeçalho, trilha, oferta do ano recente,
+    série e rendimento. Para escola privada ativa, `indicadores_escola`
+    (indicadores + competidores do mesmo ano) alimenta KPIs, posição por
+    crescimento, proxy de retenção e ranking municipal; pública/inativa não
+    paga essa consulta (falha fechada) e a seção diz "não se aplica" com o
+    motivo. A rota legada `/app/escolas/{id}/concorrencia` é um `301` para
+    `#concorrencia`.
 
     `?ano=` não é um recorte válido desta tela: a ficha mostra a série inteira
     e o ano de referência é o mais recente da própria série. Aceitar o
@@ -879,7 +875,6 @@ def escola(co_entidade: str, request: Request, ano: int | None = None) -> Respon
     contexto: dict[str, Any] = {
         **contexto_base(request, area="escolas"),
         **contexto_visao_geral(historico=historico),
-        "rotulo_retencao": ROTULO_RETENCAO,
     }
 
     # Fusão da Visão geral com indicadores/concorrência (card V2 `t_cbd54a92`):

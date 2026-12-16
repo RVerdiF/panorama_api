@@ -16,11 +16,13 @@
 {# A ficha exibe dado, então o rodapé único herda a nota de ausência (default). #}
 
 {# 
-  Ficha consolidada (card V2 `t_cbd54a92`): estrutura do protótipo
-  (`panorama-escola-escola.html`), dados do SSR. `section#resumo` só com
-  `div.kpis` (o link de comparar é parágrafo simples) → `section#serie` →
-  `div.duas-col` (oferta em `div.grupos-oferta` | rendimento + `#concorrencia`
-  na coluna direita) → ranking municipal em `ul.ranking` → rodapé.
+  Ficha consolidada (V9-E1 `t_c408fe7b`): casca literal do protótipo 15/12
+  (`panorama-escola-escola.html`), dados do SSR. `section#resumo` com os KPIs
+  e o botão Comparar (exceção do dono) → `section#serie` → `div.duas-col`
+  (`section#oferta` | `section#concorrencia`, só os dois) → `section#rendimento`
+  em largura total, fora da `.duas-col` → ranking municipal → `dl#meta-escola`
+  → rodapé. Ordem dos `<h2>`: Série de matrículas · Oferta por etapa · Posição
+  no município · Rendimento · Ranking municipal por matrícula.
 
   Um dado que a base não publica aparece como `sem dado` — nunca 0. Em
   especial a lista nominal de concorrentes do ranking: `mart_competidores`
@@ -95,10 +97,7 @@
     <section class="painel" id="oferta" aria-labelledby="titulo-oferta">
       <div class="painel__cabecalho">
         <h2 id="titulo-oferta">Oferta por etapa</h2>
-        <p class="painel__nota">
-          Três grupos distintos: o total oficial, as etapas que somam e as
-          modalidades que <strong>não</strong> somam.
-        </p>
+        <p class="painel__nota">Três grupos distintos: o total oficial, as etapas que somam e as modalidades que não somam.</p>
       </div>
       {% if recente and recente.is_oferta_desconhecida %}
       <div class="aviso">
@@ -134,94 +133,87 @@
       <div class="nota-metodo"><p><strong>sem dado</strong> de oferta para o ano de referência.</p></div>
       {% endif %}
       <div class="nota-metodo">
-        <strong>Como ler:</strong> <em>Desconhecido</em> significa que o Censo não
-        informou a oferta — não é o mesmo que "não oferta". Educação profissional
-        é subconjunto do ensino médio e educação especial é modalidade
-        transversal: nenhuma das duas soma ao total.
+        <strong>Como ler:</strong> <em>Desconhecido</em> significa que o Censo não informou a oferta — não é o mesmo que “não oferta”. Educação profissional é subconjunto do ensino médio e educação especial é modalidade transversal: nenhuma das duas soma ao total.
       </div>
     </section>
 
-    <div>
-      <section class="painel" id="rendimento" aria-labelledby="titulo-rendimento">
-        <div class="painel__cabecalho">
-          <h2 id="titulo-rendimento">Rendimento</h2>
-        </div>
-        <div class="tabela-rolagem" role="region" aria-label="Rendimento por ano (tabela com rolagem)" tabindex="0">
-          {# Ordenável no cliente: Ano e cada taxa. A ordem inicial é
-             cronológica, então o `aria-sort` do servidor é verdade também
-             sem JS. #}
-          <table class="tabela" data-ordenavel>
-            <caption>Indicador de rendimento por ano</caption>
-            <thead>
-              <tr>
-                <th scope="col" data-tipo="numero" aria-sort="ascending">Ano</th>
-                {% for coluna in colunas_rendimento %}
-                <th scope="col" data-tipo="numero">{{ coluna }}</th>
-                {% endfor %}
-              </tr>
-            </thead>
-            <tbody id="corpo-rendimento">
-              {% for linha in rendimento %}
-              <tr>
-                <th scope="row" data-valor="{{ linha.ano | fmt_bruto }}">{{ linha.ano | fmt_ano }}</th>
-                {% for celula in linha.celulas %}
-                <td data-valor="{{ celula.valor | fmt_bruto }}">{{ celula | fmt_celula }}</td>
-                {% endfor %}
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-        <div class="nota-metodo">
-          <strong>{{ rotulo_retencao }}:</strong>
-          <span id="proxy-retencao" class="mono">{% if indicador and indicador.retencao_liquida_proxy_pct is not none %}{{ indicador.retencao_liquida_proxy_pct | fmt_nulo }}%{% else %}sem dado{% endif %}</span>
-          <br>O indicador mede saldo de matrícula dentro da própria escola; não mede saída de alunos do sistema.
-        </div>
-      </section>
-
-      <section class="painel" id="concorrencia" aria-labelledby="titulo-posicao">
-        <div class="painel__cabecalho">
-          <h2 id="titulo-posicao">Posição no município</h2>
-          <p class="painel__nota">
-            Sempre municipal e no mesmo ano censitário dos indicadores.
-          </p>
-        </div>
-        {% if motivo_concorrencia %}
-        <div class="definicao"><strong>{{ nao_se_aplica_titulo }}.</strong> {{ motivo_concorrencia }}</div>
-        {% else %}
-        {% if aviso_abaixo_porte %}
-        <div class="aviso">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 9v5"/><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none"/></svg>
-          <p>{{ texto_abaixo_porte }}</p>
-        </div>
-        {% endif %}
-        {% if motivo_sem_comparacao %}
-        <div class="nota-metodo"><p><strong>sem dado</strong> — {{ motivo_sem_comparacao }}</p></div>
-        {% endif %}
-        <div id="posicao-crescimento">
-          <dl class="lista-posicao">
-            <div>
-              <dt>{{ rotulo_posicao_municipio }}</dt>
-              <dd>
-                {% if posicao.municipio.rank is not none %}{{ posicao.municipio.rank | fmt_contagem }}.º{% if posicao.municipio.total %} de {{ posicao.municipio.total | fmt_contagem }}{% endif %} <small>1.º = maior crescimento</small>{% else %}sem dado{% endif %}
-              </dd>
-            </div>
-            <div>
-              <dt>{{ rotulo_posicao_mg }}</dt>
-              <dd>
-                {% if posicao.mg.rank is not none %}{{ posicao.mg.rank | fmt_contagem }}.º <small>1.º = maior crescimento</small>{% else %}sem dado{% endif %}
-              </dd>
-            </div>
-          </dl>
-        </div>
-        <div class="definicao">
-          <strong>Concorrência</strong> = {{ definicao_concorrencia }} O ranking de
-          share usa a matrícula de educação básica do ano de referência.
-        </div>
-        {% endif %}
-      </section>
-    </div>
+    <section class="painel" id="concorrencia" aria-labelledby="titulo-posicao">
+      <div class="painel__cabecalho">
+        <h2 id="titulo-posicao">Posição no município</h2>
+        <p class="painel__nota">Sempre municipal e no mesmo ano censitário dos indicadores.</p>
+      </div>
+      {% if motivo_concorrencia %}
+      <div class="definicao"><strong>{{ nao_se_aplica_titulo }}.</strong> {{ motivo_concorrencia }}</div>
+      {% else %}
+      {% if aviso_abaixo_porte %}
+      <div class="aviso">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 9v5"/><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none"/></svg>
+        <p>{{ texto_abaixo_porte }}</p>
+      </div>
+      {% endif %}
+      {% if motivo_sem_comparacao %}
+      <div class="nota-metodo"><p><strong>sem dado</strong> — {{ motivo_sem_comparacao }}</p></div>
+      {% endif %}
+      <div id="posicao-crescimento">
+        <dl class="lista-posicao">
+          <div>
+            <dt>{{ rotulo_posicao_municipio }}</dt>
+            <dd>
+              {% if posicao.municipio.rank is not none %}{{ posicao.municipio.rank | fmt_contagem }}.º{% if posicao.municipio.total %} de {{ posicao.municipio.total | fmt_contagem }}{% endif %} <small>1.º = maior crescimento</small>{% else %}sem dado{% endif %}
+            </dd>
+          </div>
+          <div>
+            <dt>{{ rotulo_posicao_mg }}</dt>
+            <dd>
+              {% if posicao.mg.rank is not none %}{{ posicao.mg.rank | fmt_contagem }}.º <small>1.º = maior crescimento</small>{% else %}sem dado{% endif %}
+            </dd>
+          </div>
+        </dl>
+      </div>
+      <div class="definicao"><strong>Concorrência</strong> = escolas privadas ativas no mesmo município e ano. O ranking de share usa a matrícula de educação básica do ano de referência.</div>
+      {% endif %}
+    </section>
   </div>
+
+  <section class="painel" id="rendimento" aria-labelledby="titulo-rendimento">
+    <div class="painel__cabecalho">
+      <h2 id="titulo-rendimento">Rendimento</h2>
+      <p class="painel__nota">Percentual por ano — aprovação, reprovação e abandono. Em largura total e com as sete colunas do produto; as colunas são ordenáveis.</p>
+    </div>
+    <div class="tabela-rolagem" role="region" aria-label="Rendimento por ano (tabela com rolagem)" tabindex="0">
+      {# Ordenável no cliente: Ano e cada taxa. A ordem inicial é
+         cronológica, então o `aria-sort` do servidor é verdade também
+         sem JS. O botão com o `span` da seta é literal do protótipo. #}
+      <table class="tabela tabela--rendimento" id="tabela-rendimento" data-ordenavel>
+        <caption>Indicador de rendimento por ano</caption>
+        <thead>
+          <tr>
+            <th scope="col" class="ordenavel num" data-campo="ano" aria-sort="ascending" data-tipo="numero"><button type="button">Ano <span aria-hidden="true"></span></button></th>
+            {% for campo in campos_rendimento %}
+            <th scope="col" class="ordenavel num" data-campo="{{ campo.chave }}" data-tipo="numero"><button type="button">{{ campo.rotulo }} <span aria-hidden="true"></span></button></th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody id="corpo-rendimento">
+          {% for linha in rendimento %}
+          <tr>
+            <th scope="row" data-valor="{{ linha.ano | fmt_bruto }}">{{ linha.ano | fmt_ano }}</th>
+            {% for celula in linha.celulas %}
+            {% if celula.valor is not none %}
+            <td class="num metrica" data-valor="{{ celula.valor | fmt_bruto }}">{{ celula | fmt_celula }}</td>
+            {% else %}
+            <td class="num" data-valor=""><span class="sem-dado" title="indicador não publicado para este ano">sem dado</span></td>
+            {% endif %}
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="nota-metodo">
+      <strong>Proxy de retenção líquida (não é taxa de evasão):</strong> <span id="proxy-retencao" class="mono">{% if indicador and indicador.retencao_liquida_proxy_pct is not none %}{{ indicador.retencao_liquida_proxy_pct | variacao_texto }}{% else %}<span class="sem-dado" title="proxy não calculado para este ano">sem dado</span>{% endif %}</span><br>O indicador mede saldo de matrícula dentro da própria escola; não mede saída de alunos do sistema. “Abandono” é a taxa oficial do INEP (tx_aband) e não é sinônimo de evasão do sistema.
+    </div>
+  </section>
 
   {% if not motivo_concorrencia %}
   <section class="painel" aria-labelledby="titulo-ranking">

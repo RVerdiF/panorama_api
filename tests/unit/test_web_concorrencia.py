@@ -35,15 +35,11 @@ CONCORRENCIA = f"{VISAO_GERAL_URL}/concorrencia"
 COTEMIG = "31005371"
 COTEMIG_URL = f"/app/escolas/{COTEMIG}"
 
-#: Rótulos exigidos pelo card: crescimento anual + direção da posição.
-POSICAO_MUNICIPIO = (
-    "Posição por crescimento anual da matrícula no município "
-    "(1.º = maior crescimento ano a ano)"
-)
-POSICAO_MG = (
-    "Posição por crescimento anual da matrícula em Minas Gerais "
-    "(1.º = maior crescimento ano a ano)"
-)
+#: Rótulos exigidos pelo protótipo 15/12 (app.js): crescimento anual, com a
+#: direção no `<small>` de cada linha.
+POSICAO_MUNICIPIO = "Posição por crescimento anual da matrícula no município"
+POSICAO_MG = "Posição por crescimento anual da matrícula em Minas Gerais"
+PEQUENO_CRESCIMENTO = "<small>1.º = maior crescimento</small>"
 #: Definição da concorrência (mesma unidade geográfica e mesmo ano).
 DEFINICAO = "escolas privadas ativas no mesmo município e ano."
 #: Motivo quando a escola É privada ativa mas a mart não tem a linha do ano.
@@ -120,7 +116,9 @@ def _ficha_privada(client, repository, **competidor) -> str:
     repository.history = [
         history_row(nu_ano_censo=2025, tp_dependencia="4", tp_situacao_funcionamento="1")
     ]
-    repository.indicators = [indicator_row()]
+    repository.indicators = [
+        indicator_row(rank_crec_municipio=487, rank_crec_mg=2134)
+    ]
     repository.competidores = [competidor_row(**competidor)]
     return _html(client.get(VISAO_GERAL_URL))
 
@@ -176,6 +174,9 @@ def test_ficha_mostra_crescimento_definicao_e_rank(client, repository):
 
     assert POSICAO_MUNICIPIO in html
     assert POSICAO_MG in html
+    assert html.count(PEQUENO_CRESCIMENTO) == 2
+    # Os rótulos antigos (longos, com "ano a ano") não voltam.
+    assert "maior crescimento ano a ano" not in html
     assert DEFINICAO in html
     assert "ESCOLA LIDER" in html
     # Posição municipal por matrícula (KPI) = rank 3 de 11 privadas ativas.
@@ -221,9 +222,10 @@ def test_posicao_por_crescimento_nao_e_rotulada_de_creche(client, repository):
 
     html = _html(client.get(COTEMIG_URL))
 
-    bloco = re.search(r'<div id="posicao-crescimento">.*?</div>', html, flags=re.S)
-    assert bloco is not None, "bloco de posição ausente"
-    assert "creche" not in bloco.group(0).lower()
+    bloco = html.split('id="posicao-crescimento"')[1].split("</dl>")[0]
+    assert "creche" not in bloco.lower()
+    assert POSICAO_MUNICIPIO in bloco
+    assert POSICAO_MG in bloco
     assert "487.º" in html
 
 
