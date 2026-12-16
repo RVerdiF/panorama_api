@@ -196,7 +196,7 @@ def _estrutura(html: str) -> _EstruturaDaFicha:
 
 
 def _ficha_completa(client, repository, **indicador) -> str:
-    """Ficha da privada ativa com indicadores, competidores e evolução (9 `<h2>`)."""
+    """Ficha da privada ativa com indicadores, competidores e evolução (10 `<h2>`)."""
     repository.schools = [school_row()]
     repository.history = _serie(2025)
     repository.indicators = [indicator_row(**indicador)]
@@ -466,11 +466,12 @@ H2_NA_ORDEM = [
     "Mudanças ao longo do tempo",
     "Localização",
     "Detalhe cadastral",
+    "Espaço reservado — ENEM e POF",
     "Ranking municipal por matrícula",
 ]
 
 
-def test_casca_tem_nove_h2_na_ordem_do_prototipo(client, repository):
+def test_casca_tem_dez_h2_na_ordem_do_prototipo(client, repository):
     html = _ficha_completa(client, repository)
 
     assert _estrutura(html).h2 == H2_NA_ORDEM

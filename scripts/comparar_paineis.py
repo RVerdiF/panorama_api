@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import html as html_std
 import os
+import re
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
@@ -54,6 +55,7 @@ ESPERADO = {
         "Mudanças ao longo do tempo",
         "Localização",
         "Detalhe cadastral",
+        "Espaço reservado — ENEM e POF",
         "Ranking municipal por matrícula",
     ],
     "/app/mercados/3106200": [
@@ -77,7 +79,44 @@ FILHOS_KPIS = 4
 #: do `div#mercado`, de cada `section.painel` (seletor, composição, movimento,
 #: cobertura, escolas) e do `form` do seletor — exatamente como no
 #: esqueleto-alvo da V3-M. `<h2>` e KPIs continuam no cânone `ESPERADO`.
+#: Esqueleto do DOM da ficha da escola (card V9-E6 `t_15e3dbf7`): filhos de
+#: `main` (`div.tela-topo`, `div#ficha-escola`, `footer.rodape-final`), de
+#: `#ficha-escola` (as 10 seções na ordem do protótipo — `#reservado-v7e` entre
+#: `#cadastro` e o ranking —, `dl#meta-escola`), de `div.duas-col` (só `#oferta`
+#: e `#concorrencia`) e de `#resumo`.
+#:
+#: Exceção nomeada (V6-P3): o `#resumo` abre com um parágrafo do link
+#: "Comparar com outra escola" antes de `div.kpis#kpis-escola` — o protótipo
+#: não tem esse parágrafo; ele é do produto e fica aqui documentado.
 ESQUELETO = {
+    "/app/escolas/31005371": {
+        "main": [
+            "div.tela-topo",
+            "div#ficha-escola",
+            "footer.rodape-final",
+        ],
+        "ficha-escola": [
+            "section#resumo",
+            "section.painel#serie",
+            "div.duas-col",
+            "section.painel#rendimento",
+            "section.painel#eficiencia",
+            "section.painel#mudancas",
+            "section.painel#localizacao",
+            "section.painel#cadastro",
+            "section.painel.painel--reservado#reservado-v7e",
+            "section.painel",
+            "dl.rodape-meta#meta-escola",
+        ],
+        "duas-col": [
+            "section.painel#oferta",
+            "section.painel#concorrencia",
+        ],
+        "resumo": [
+            "p",
+            "div.kpis#kpis-escola",
+        ],
+    },
     "/app/?q=colegio": {
         "main": [
             "div.tela-topo",
@@ -316,7 +355,143 @@ def conferir_esqueleto(caminho: str, html: str) -> list[str]:
     parser.close()
     if caminho == "/app/?q=colegio":
         return _conferir_esqueleto_busca(parser.raiz, caminho, esperado)
+    if caminho == "/app/escolas/31005371":
+        return _conferir_esqueleto_ficha(parser.raiz, caminho, esperado)
     return _conferir_esqueleto_mercado(parser.raiz, caminho, esperado)
+
+
+def _conferir_esqueleto_ficha(raiz: dict, caminho: str, esperado: dict) -> list[str]:
+    reais = {
+        "main": [],
+        "ficha-escola": [],
+        "duas-col": [],
+        "resumo": [],
+    }
+    principal, _ = _secoes_do_main(raiz)
+    if principal is not None:
+        reais["main"] = [_assinatura(f) for f in principal["filhos"]]
+    ficha = _por_id(raiz, "ficha-escola")
+    if ficha is None:
+        return [f"{caminho} [div#ficha-escola]\n  esperado: presente\n  obtido:   ausente"]
+    reais["ficha-escola"] = [_assinatura(f) for f in ficha["filhos"]]
+    duas_col = next(
+        (
+            f
+            for f in ficha["filhos"]
+            if f["tag"] == "div" and "duas-col" in (f["attrs"].get("class") or "").split()
+        ),
+        None,
+    )
+    if duas_col is not None:
+        reais["duas-col"] = [_assinatura(f) for f in duas_col["filhos"]]
+    resumo = _por_id(raiz, "resumo")
+    if resumo is not None:
+        reais["resumo"] = [_assinatura(f) for f in resumo["filhos"]]
+    return _diferencas(caminho, esperado, reais)
+
+
+#: Subnav literal da ficha (protótipo `panorama-escola-escola.html:43-50`,
+#: card V9-E6): (href, rótulo, classe, `aria-current="page"`?) dos cinco
+#: destinos internos, na ordem. O sexto item é a saída para o mercado do
+#: município (`class="subnav__saida"`).
+SUBNAV_FICHA = (
+    ("#resumo", "Visão geral", "", True),
+    ("#eficiencia", "Eficiência", "", False),
+    ("#mudancas", "Mudanças", "", False),
+    ("#localizacao", "Localização", "", False),
+    ("#cadastro", "Cadastro", "", False),
+)
+_RE_ANCORA = re.compile(r"<a\b([^>]*)>(.*?)</a>", flags=re.S)
+_RE_ATRIBUTO = re.compile(r'([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*"([^"]*)"')
+
+
+def _atributos(bruto: str) -> dict[str, str]:
+    return dict(_RE_ATRIBUTO.findall(bruto))
+
+
+def conferir_subnav_ficha(html: str) -> list[str]:
+    """Confere o subnav literal (6 itens na ordem) e que nenhuma âncora morre."""
+    encontrado = re.search(
+        r'<nav class="subnav" aria-label="Seções da escola">(.*?)</nav>',
+        html,
+        flags=re.S,
+    )
+    if encontrado is None:
+        return [
+            "/app/escolas/31005371 [subnav]\n"
+            "  esperado: <nav class=\"subnav\" aria-label=\"Seções da escola\">\n"
+            "  obtido:   ausente"
+        ]
+    ancoras = _RE_ANCORA.findall(encontrado.group(1))
+    divergencias: list[str] = []
+    total = len(SUBNAV_FICHA) + 1
+    if len(ancoras) != total:
+        divergencias.append(
+            f"/app/escolas/31005371 [subnav]\n"
+            f"  esperado: {total} itens (5 âncoras + saída do mercado)\n"
+            f"  obtido:   {len(ancoras)}"
+        )
+    for i, (href, rotulo, classe, atual) in enumerate(SUBNAV_FICHA):
+        if i >= len(ancoras):
+            break
+        attrs = _atributos(ancoras[i][0])
+        texto = html_std.unescape(ancoras[i][1]).strip()
+        if (
+            attrs.get("href") != href
+            or texto != rotulo
+            or (attrs.get("class") or "") != classe
+            or ((attrs.get("aria-current") == "page") != atual)
+        ):
+            divergencias.append(
+                f"/app/escolas/31005371 [subnav item {i + 1}]\n"
+                f"  esperado: href={href!r} texto={rotulo!r} classe={classe!r} "
+                f"aria-current={'page' if atual else ''!r}\n"
+                f"  obtido:   href={attrs.get('href')!r} texto={texto!r} "
+                f"classe={attrs.get('class', '')!r} "
+                f"aria-current={attrs.get('aria-current', '')!r}"
+            )
+    if len(ancoras) == total:
+        attrs = _atributos(ancoras[-1][0])
+        texto = html_std.unescape(ancoras[-1][1]).strip()
+        if not (
+            attrs.get("href", "").startswith("/app/mercados/")
+            and attrs.get("class") == "subnav__saida"
+            and texto.startswith("Mercado de ")
+            and texto.endswith(" →")
+        ):
+            divergencias.append(
+                "/app/escolas/31005371 [subnav saída do mercado]\n"
+                "  esperado: href=/app/mercados/<co_municipio>, class=subnav__saida, "
+                "texto='Mercado de <município> →'\n"
+                f"  obtido:   href={attrs.get('href')!r} "
+                f"class={attrs.get('class', '')!r} texto={texto!r}"
+            )
+    for bruto, _ in ancoras:
+        attrs = _atributos(bruto)
+        href = attrs.get("href", "")
+        if href.startswith("#") and f'id="{href[1:]}"' not in html:
+            divergencias.append(
+                "/app/escolas/31005371 [subnav âncora morta]\n"
+                f"  esperado: id={href[1:]!r} presente na página\n"
+                f"  obtido:   ausente"
+            )
+    return divergencias
+
+
+def conferir_excecao_comparar(html: str) -> list[str]:
+    """Exceção nomeada (V6-P3): link de Comparar no parágrafo de `#resumo`."""
+    resumo = re.search(r'<section id="resumo".*?</section>', html, flags=re.S)
+    esperado = (
+        '<a class="botao botao--secundario" '
+        'href="/app/comparar?escolas=31005371">Comparar com outra escola</a>'
+    )
+    if resumo is None or esperado not in resumo.group(0):
+        return [
+            "/app/escolas/31005371 [#resumo exceção Comparar, V6-P3]\n"
+            f"  esperado: {esperado}\n"
+            "  obtido:   ausente"
+        ]
+    return []
 
 
 def _conferir_esqueleto_busca(raiz: dict, caminho: str, esperado: dict) -> list[str]:
@@ -560,6 +735,17 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"OK {caminho} (div.kpis com {FILHOS_KPIS} filhos)")
     for esqueleto_caminho in ESQUELETO:
         divergencias = conferir_esqueleto(esqueleto_caminho, paginas[esqueleto_caminho])
+        if esqueleto_caminho == "/app/escolas/31005371":
+            html_ficha = paginas[esqueleto_caminho]
+            for nome, conferir in (
+                ("subnav literal (6 itens, na ordem, sem âncora morta)", conferir_subnav_ficha),
+                ("exceção Comparar no #resumo (V6-P3)", conferir_excecao_comparar),
+            ):
+                achadas = conferir(html_ficha)
+                if achadas:
+                    divergencias.extend(achadas)
+                else:
+                    print(f"OK {esqueleto_caminho} ({nome})")
         for divergencia in divergencias:
             falhas += 1
             print(f"DIVERGÊNCIA {divergencia}")

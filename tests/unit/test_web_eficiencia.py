@@ -47,6 +47,9 @@ H2_NA_ORDEM = [
     "Rendimento",
     "Eficiência por etapa",
     "Mudanças ao longo do tempo",
+    "Localização",
+    "Detalhe cadastral",
+    "Espaço reservado — ENEM e POF",
     "Ranking municipal por matrícula",
 ]
 

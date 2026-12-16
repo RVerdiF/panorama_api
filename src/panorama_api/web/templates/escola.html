@@ -54,11 +54,12 @@
   e o botão Comparar (exceção do dono) → `section#serie` → `div.duas-col`
   (`section#oferta` | `section#concorrencia`, só os dois) → `section#rendimento`
   em largura total, fora da `.duas-col` → `section#eficiencia` (V9-E2) →
-  `section#mudancas` (V9-E3) → `section#localizacao` (V9-E4) → ranking
-  municipal → `dl#meta-escola` → rodapé. Ordem dos `<h2>`: Série de
+  `section#mudancas` (V9-E3) → `section#localizacao` (V9-E4) → `section#cadastro`
+  (V9-E5) → `section#reservado-v7e` (V9-E6, sem números, sem consulta) →
+  ranking municipal → `dl#meta-escola` → rodapé. Ordem dos `<h2>`: Série de
   matrículas · Oferta por etapa · Posição no município · Rendimento ·
-  Eficiência por etapa · Mudanças ao longo do tempo · Localização · Ranking
-  municipal por matrícula.
+  Eficiência por etapa · Mudanças ao longo do tempo · Localização · Detalhe
+  cadastral · Espaço reservado — ENEM e POF · Ranking municipal por matrícula.
 
   Um dado que a base não publica aparece como `sem dado` — nunca 0. Em
   especial a lista nominal de concorrentes do ranking: `mart_competidores`
@@ -447,6 +448,30 @@
     <div class="nota-metodo">
       <strong>Auditoria:</strong> nome e município já aparecem no cabeçalho e na trilha; os nove flags <code>of_*</code> repetem o bloco Oferta por etapa; <code>no_escola_busca</code> não é campo de resposta (é filtro interno da busca, fora das 31). O mapa de cada coluna — o que já aparece, o que entrou aqui e o que ficou fora — está em <code>notas/auditoria-dim-escola.md</code>.
     </div>
+  </section>
+
+  {# V9-E6 (`t_15e3dbf7`): espaço reservado ENEM/POF, markup literal do
+     protótipo 15/12 (`panorama-escola-escola.html:224-242`), entre `#cadastro`
+     e o ranking. Sem números, sem consulta e sem rota nova: a posição e o
+     formato dos dois blocos dependem da decisão do V7-E. #}
+  <section class="painel painel--reservado" id="reservado-v7e" aria-labelledby="titulo-reservado">
+    <div class="painel__cabecalho">
+      <h2 id="titulo-reservado">Espaço reservado — ENEM e POF</h2>
+      <p class="painel__nota">A posição e o formato destes dois blocos dependem da decisão do V7-E; por isso ficam reservados aqui, sem números, para troca direta quando a decisão sair.</p>
+    </div>
+    <div class="slots-reservados">
+      <article class="slot-reservado" aria-labelledby="slot-enem">
+        <p class="slot-reservado__selo">Reservado · V7-E</p>
+        <h3 id="slot-enem">ENEM por escola</h3>
+        <p>Média dos participantes da escola por área e redação, com piso de N ≥ 10 participantes e ausência explícita (sem dado) abaixo do piso. Cobertura 2024–2025; fora do contrato de serving hoje.</p>
+      </article>
+      <article class="slot-reservado" aria-labelledby="slot-pof">
+        <p class="slot-reservado__selo">Reservado · V7-E</p>
+        <h3 id="slot-pof">Razão educação/renda — POF</h3>
+        <p>Despesa média mensal familiar com Educação dividida pelo rendimento total e variação patrimonial, por classe de rendimento (edição 2024–2025 e série 2017–2018). É contexto municipal, não da escola — a leitura precisa dessa ressalva.</p>
+      </article>
+    </div>
+    <div class="nota-metodo"><strong>Enquanto a decisão não sai:</strong> nenhum valor é exibido nestes espaços; o protótipo não inventa números para eles.</div>
   </section>
 
   {% if not motivo_concorrencia %}
