@@ -81,6 +81,34 @@ ROTULO_VISAO_GERAL = "Visão geral"
 #: só existe porque a seção nasce com a ficha; a ordem é a do protótipo
 #: (depois de Visão geral).
 ROTULO_EFICIENCIA = "Eficiência"
+#: Item do subnav que ancora a seção "Mudanças ao longo do tempo" (V9-E3).
+ROTULO_MUDANCAS = "Mudanças"
+
+#: Flag de mudança tri-estado do painel `#mudancas` (V9-E3): campo do
+#: contrato + rótulo da coluna, na ordem do protótipo 15/12.
+EVOLUCAO_FLAGS: tuple[tuple[str, str], ...] = (
+    ("flg_nome_mudou", "Nome"),
+    ("flg_municipio_mudou", "Município"),
+    ("flg_mantenedora_mudou", "Mantenedora"),
+    ("flg_categoria_mudou", "Categoria"),
+    ("flg_situacao_mudou", "Situação"),
+    ("flg_oferta_mudou", "Oferta"),
+)
+#: Estado → (marca, texto) literais do protótipo (`panorama-escola-escola.html:189-193`).
+MUDANCA_ESTADOS: dict[str, tuple[str, str]] = {
+    "mudou": ("●", "mudou"),
+    "igual": ("○", "igual"),
+    "sem-base": ("—", "sem base"),
+}
+#: `title` do estado `sem-base` (padrão da ficha): explica por que não há comparação.
+TITULO_SEM_BASE = (
+    "sem baseline: primeiro ano da série, retorno após lacuna ou oferta "
+    "desconhecida em um dos anos"
+)
+#: Motivo da seção quando a escola não tem série de evolução (404 do `/evolution`).
+MOTIVO_SEM_EVOLUCAO = (
+    "não há série de mudanças de atributo para esta escola no recorte de Minas Gerais."
+)
 
 #: Etapas do painel "Eficiência por etapa", na ordem do protótipo 15/12
 #: (`dados.js` → `eficiencia.etapas`): total oficial + as cinco subetapas.
@@ -403,6 +431,7 @@ __all__ = [
     "DEFINICAO_CONCORRENCIA",
     "DEFINICOES",
     "ESTADOS_AUSENCIA",
+    "EVOLUCAO_FLAGS",
     "ETAPAS_EFICIENCIA",
     "ETAPAS_ROTULOS",
     "ETAPA_PADRAO_MERCADO",
@@ -418,7 +447,11 @@ __all__ = [
     "PRESENCA_INDICADORES",
     "PRESENCA_TEXTO",
     "PRESENCA_TITULO",
+    "MOTIVO_SEM_EVOLUCAO",
+    "MUDANCA_ESTADOS",
     "ROTULO_EFICIENCIA",
+    "ROTULO_MUDANCAS",
+    "TITULO_SEM_BASE",
     "EXPLICACAO_ABAIXO_PORTE",
     "EXPLICACAO_METODOLOGIA_INCOMPARAVEL",
     "EXPLICACAO_OFERTA_DESCONHECIDA",

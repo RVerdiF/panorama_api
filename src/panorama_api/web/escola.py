@@ -30,18 +30,25 @@ from panorama_api.contract import Etapa
 from panorama_api.schemas.common import Meta
 from panorama_api.schemas.competitors import Competicao
 from panorama_api.schemas.indicators import IndicatorItem
-from panorama_api.schemas.schools import HistoryItem, HistoryResponse
+from panorama_api.schemas.schools import (
+    EvolutionItem,
+    EvolutionResponse,
+    HistoryItem,
+    HistoryResponse,
+)
 from panorama_api.web import PREFIXO_WEB
 from panorama_api.web.conteudo import (
     DEFINICAO_CONCORRENCIA,
     ESTADOS_AUSENCIA,
     ETAPAS_EFICIENCIA,
+    EVOLUCAO_FLAGS,
     EXPLICACAO_ABAIXO_PORTE,
     EXPLICACAO_OFERTA_DESCONHECIDA,
     MOTIVO_EFICIENCIA_BAS_ATU_HAD,
     MOTIVO_EFICIENCIA_BAS_DSU,
     MOTIVO_EFICIENCIA_VALOR_AUSENTE,
     MOTIVO_ANO_AUSENTE,
+    MOTIVO_SEM_EVOLUCAO,
     MOTIVO_FORA_DO_UNIVERSO_PRIVADO,
     MOTIVO_MUNICIPIOS_DIFERENTES,
     MOTIVO_RAZAO_BAS_ABAIXO_PORTE,
@@ -56,6 +63,7 @@ from panorama_api.web.conteudo import (
     MOTIVO_SECAO_INDICADORES,
     MOTIVO_SEM_ANO_COMUM,
     NAO_SE_APLICA,
+    MUDANCA_ESTADOS,
     NOTA_GRUPO_ETAPAS,
     NOTA_GRUPO_MODALIDADES,
     NOTA_GRUPO_TOTAL,
@@ -64,6 +72,8 @@ from panorama_api.web.conteudo import (
     PRESENCA_TITULO,
     ROTULO_COMPARAR_ENTRADA,
     ROTULO_EFICIENCIA,
+    ROTULO_MUDANCAS,
+    TITULO_SEM_BASE,
     ROTULO_POSICAO_CRESCIMENTO_MG,
     ROTULO_POSICAO_CRESCIMENTO_MUNICIPIO,
     ROTULO_VISAO_GERAL,
@@ -728,6 +738,58 @@ def contexto_eficiencia(
     }
 
 
+def _celula_mudanca(valor: bool | None) -> dict[str, Any]:
+    """Flag de mudança tri-estado: ``true``/``false``/``null``, sem truthiness.
+
+    `null` **nunca** vira ``false`` nem "igual": é ``sem-base`` com o ``title``
+    que explica a ausência de comparação. A flag chega pronta do contrato
+    (`flg_oferta_mudou` inclui a regra 2024→2025 da API) — nada é recalculado
+    aqui.
+    """
+    if valor is True:
+        estado = "mudou"
+    elif valor is False:
+        estado = "igual"
+    else:
+        estado = "sem-base"
+    marca, texto = MUDANCA_ESTADOS[estado]
+    return {
+        "estado": estado,
+        "marca": marca,
+        "texto": texto,
+        "titulo": TITULO_SEM_BASE if estado == "sem-base" else None,
+    }
+
+
+def _linha_mudancas(item: EvolutionItem) -> dict[str, Any]:
+    """Linha do ano no painel `#mudancas`: ano + as 6 flags na ordem do protótipo."""
+    return {
+        "ano": item.nu_ano_censo,
+        "flags": [
+            _celula_mudanca(getattr(item, campo, None))
+            for campo, _rotulo in EVOLUCAO_FLAGS
+        ],
+    }
+
+
+def contexto_mudancas(evolucao: EvolutionResponse | None) -> dict[str, Any]:
+    """Bloco ``section#mudancas`` da ficha — flags tri-estado do `/evolution`.
+
+    ``evolucao`` é a resposta de `dados.evolucao_escola` (já consultada uma vez
+    por render, para toda escola). Sem série (ou 404 de escola em MG sem linha
+    no mart), a seção existe com o id `#mudancas` — âncora válida do subnav — e
+    mostra "sem dado" explicado, nunca zero nem tabela vazia.
+    """
+    itens = list(evolucao.data.items) if evolucao is not None else []
+    if not itens:
+        return {"mudancas": None, "motivo_mudancas": MOTIVO_SEM_EVOLUCAO}
+    linhas = [
+        _linha_mudancas(item)
+        for item in sorted(itens, key=lambda item: item.nu_ano_censo)
+    ]
+    return {"mudancas": {"linhas": linhas}, "motivo_mudancas": None}
+
+
 def _valor_bruto(valor: int) -> str:
     """Número inteiro no formato de tela (milhar com ponto)."""
     return f"{valor:,}".replace(",", ".")
@@ -954,6 +1016,13 @@ def itens_subnav(
         {
             "rotulo": ROTULO_EFICIENCIA,
             "href": "#eficiencia",
+            "ativo": False,
+            "classe": "",
+        },
+        # V9-E3: "Mudanças" (#mudancas) entra entre Eficiência e o mercado.
+        {
+            "rotulo": ROTULO_MUDANCAS,
+            "href": "#mudancas",
             "ativo": False,
             "classe": "",
         },
@@ -1277,6 +1346,7 @@ __all__ = [
     "contexto_comparacao",
     "contexto_concorrencia_na_ficha",
     "contexto_eficiencia",
+    "contexto_mudancas",
     "contexto_visao_geral",
     "etapas_comparadas",
     "item_mais_recente",
