@@ -46,6 +46,7 @@ H2_NA_ORDEM = [
     "Eficiência por etapa",
     "Mudanças ao longo do tempo",
     "Localização",
+    "Detalhe cadastral",
     "Ranking municipal por matrícula",
 ]
 
@@ -330,6 +331,7 @@ def test_privada_ativa_faz_seis_leituras_com_evolution_e_location_uma_vez(
         "get_school_evolution",
         "school_exists",
         "get_school_location",
+        "get_school_detail",
     ]
     assert leituras.count("get_school_evolution") == 1
     assert leituras.count("get_school_location") == 1
@@ -353,6 +355,7 @@ def test_publica_e_inativa_fazem_duas_leituras(
         "get_school_evolution",
         "school_exists",
         "get_school_location",
+        "get_school_detail",
     ]
     assert "get_school" not in leituras
 

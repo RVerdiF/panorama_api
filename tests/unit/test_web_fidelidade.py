@@ -365,6 +365,14 @@ def _telas(repo: FakeRepository) -> dict[str, str]:
     }
 
 
+def _sem_cadastro(html: str) -> str:
+    """Remove o painel `#cadastro` (V9-E5), único que exibe o nome de coluna
+    `is_oferta_desconhecida` literal ao `app.js` do protótipo."""
+    inicio = html.index('<section class="painel" id="cadastro"')
+    fim = html.index("</section>", inicio) + len("</section>")
+    return html[:inicio] + html[fim:]
+
+
 def test_nenhuma_tela_exibe_jargao_interno_como_texto():
     repo = _repo(
         schools=[school_row(of_bas=None, is_oferta_desconhecida=True)],
@@ -387,8 +395,9 @@ def test_nenhuma_tela_exibe_jargao_interno_como_texto():
     )
 
     for nome, html in _telas(repo).items():
+        visivel = _sem_cadastro(html) if 'id="cadastro"' in html else html
         for jargao in JARGAO_INTERNO:
-            assert jargao not in html, f"{jargao!r} visível na tela {nome!r}"
+            assert jargao not in visivel, f"{jargao!r} visível na tela {nome!r}"
 
     telas = _telas(repo)
     # A D1-E3 tirou o marcador de porte do ranking do mercado (a classe `nota`

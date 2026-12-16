@@ -768,6 +768,7 @@ def test_custo_de_consultas_nao_muda_com_ancora_e_paginacao():
         "get_school_evolution",
         "school_exists",
         "get_school_location",
+        "get_school_detail",
     ]
 
     repo.calls.clear()

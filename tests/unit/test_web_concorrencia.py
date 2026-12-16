@@ -295,6 +295,7 @@ def test_escola_publica_vira_nao_se_aplica(client, repository):
         "get_school_evolution",
         "school_exists",
         "get_school_location",
+        "get_school_detail",
     ]
 
 
@@ -311,6 +312,7 @@ def test_escola_inativa_vira_nao_se_aplica(client, repository):
         "get_school_evolution",
         "school_exists",
         "get_school_location",
+        "get_school_detail",
     ]
 
 
