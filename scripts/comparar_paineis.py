@@ -50,6 +50,7 @@ ESPERADO = {
         "Oferta por etapa",
         "Posição no município",
         "Rendimento",
+        "Eficiência por etapa",
         "Ranking municipal por matrícula",
     ],
     "/app/mercados/3106200": [
