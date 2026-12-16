@@ -53,6 +53,7 @@ ESPERADO = {
         "Eficiência por etapa",
         "Mudanças ao longo do tempo",
         "Localização",
+        "Detalhe cadastral",
         "Ranking municipal por matrícula",
     ],
     "/app/mercados/3106200": [

@@ -38,6 +38,14 @@
 {%- if valor is none -%}<span class="sem-dado">sem dado</span>{%- else -%}{{ valor }}{%- endif -%}
 {%- endmacro %}
 
+{# Valor de linha do painel `#cadastro` (V9-E5): `None` (ausente/vazio já
+   normalizado em `web/escola.py`) vira `span.sem-dado` com o texto literal do
+   protótipo para linha de cadastro — `não informado`, nunca "sem mantenedora"
+   nem `None`. #}
+{% macro span_cadastro(valor) -%}
+{%- if valor is none -%}<span class="sem-dado">não informado</span>{%- else -%}{{ valor }}{%- endif -%}
+{%- endmacro %}
+
 {# A ficha exibe dado, então o rodapé único herda a nota de ausência (default). #}
 
 {# 
@@ -401,6 +409,43 @@
     </div>
     <div class="nota-metodo">
       <strong>Decisão de produto:</strong> o mapa embutido fica de fora — a seção não carrega tiles, script nem domínio externo de mapa, então não exige mudança de CSP e não depende de disponibilidade de terceiros. A consulta é só a <code>/location</code> (custo medido de 15,8 MB, duas consultas), e a ação é abrir a coordenada no OpenStreetMap em outra aba quando <code>is_geolocalizada</code> é verdadeiro. Ausência de coordenada ou de endereço aparece como <span class="sem-dado">sem dado</span>, nunca como zero.
+    </div>
+  </section>
+
+  {# V9-E5 (`t_17f925e0`): painel "Detalhe cadastral" literal ao protótipo 15/12
+     (`panorama-escola-escola.html:213-222`), entre `#localizacao` e o ranking.
+     Cinco grupos, 29 linhas `<dt>/<dd class="cad-dd">` cobrindo as 31 colunas
+     de resposta de `dim_escola`; `no_escola_busca` fica fora (filtro interno da
+     busca). 404 do detalhe → nota "sem dado" localizada, sem derrubar a página;
+     503 sobe e derruba a página inteira. #}
+  <section class="painel" id="cadastro" aria-labelledby="titulo-cadastro">
+    <div class="painel__cabecalho">
+      <h2 id="titulo-cadastro">Detalhe cadastral</h2>
+      <p class="painel__nota">As 31 colunas de <code>dim_escola</code> que a API detalha, agrupadas por leitura. O que já aparece em outro bloco continua lá; aqui ficam os campos que faltavam (CNPJ, distrito, localização diferenciada e os códigos INEP).</p>
+    </div>
+    <div class="grupos-oferta grupos-oferta--duas" id="cadastro-conteudo">
+      {%- if cadastro %}
+      {% for grupo in cadastro.grupos %}
+      <div class="grupo-oferta">
+        <p class="grupo-oferta__titulo">{{ grupo.titulo }} <small>{{ grupo.nota }}</small></p>
+        <dl>
+          {% for linha in grupo.linhas %}
+          {% if linha.campo %}
+          <div><dt>{{ linha.rotulo }} <span class="mono">({{ linha.campo }})</span></dt><dd class="cad-dd">{{ span_oferta(linha.oferta) }}</dd></div>
+          {% else %}
+          <div><dt>{{ linha.rotulo }}</dt><dd class="cad-dd">{{ span_cadastro(linha.valor) }}</dd></div>
+          {% endif %}
+          {% endfor %}
+        </dl>
+      </div>
+      {% endfor %}
+      {%- endif %}
+    </div>
+    {% if not cadastro %}
+    <div class="nota-metodo"><p><strong>sem dado</strong> — detalhe cadastral indisponível para esta escola</p></div>
+    {% endif %}
+    <div class="nota-metodo">
+      <strong>Auditoria:</strong> nome e município já aparecem no cabeçalho e na trilha; os nove flags <code>of_*</code> repetem o bloco Oferta por etapa; <code>no_escola_busca</code> não é campo de resposta (é filtro interno da busca, fora das 31). O mapa de cada coluna — o que já aparece, o que entrou aqui e o que ficou fora — está em <code>notas/auditoria-dim-escola.md</code>.
     </div>
   </section>
 
