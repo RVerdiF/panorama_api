@@ -165,6 +165,17 @@ def production_queries(project: str, dataset: str) -> dict[str, tuple[str, Param
         "contexto_municipio": queries.contexto_municipio(
             tabela, co_municipio=SAMPLE_CO_MUNICIPIO
         ),
+        # `/v1/markets/{co_municipio}` (card `t_f9b7b7d0`): projeção derivada
+        # de `EXPECTED_COLUMNS["mart_mercado"]` (inclui as 3 colunas de
+        # eficiência do mvp-5: n_escolas_razao, razao_alunos_docente_vinculo,
+        # is_sigilo_agregado). Medir as duas consultas do endpoint — a da mart
+        # de mercado e a de concentração (que não mudou).
+        "market": queries.market(
+            tabela, co_municipio=SAMPLE_CO_MUNICIPIO, ano=2024, etapa=None
+        ),
+        "market_concentration": queries.concentracao(
+            tabela, co_municipio=SAMPLE_CO_MUNICIPIO, ano=2024, etapa=None
+        ),
         # `/v1/referencias/razao-educacao` (card `t_38ccca44`): lista plana da
         # `dim_razao_educacao` (14 linhas). Mede as duas formas do endpoint —
         # sem filtro e com `edicao` — porque a cláusula `WHERE edicao = @edicao`

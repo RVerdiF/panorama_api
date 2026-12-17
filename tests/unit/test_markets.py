@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from panorama_api.contract import ETAPAS
+from panorama_api.contract import ETAPAS, NOTAS_EFICIENCIA
+from panorama_api.repositories.expected_schema import EXPECTED_COLUMNS
+from panorama_api.schemas.markets import MarketItem
 from tests.unit.conftest import concentracao_row, market_row, municipio_row
 
 
@@ -106,3 +108,135 @@ def test_co_municipio_sem_prefixo_mg_e_422(client):
     response = client.get("/v1/markets/3550308", params={"ano": 2025})
 
     assert response.status_code == 422
+
+
+def test_colunas_de_eficiencia_no_schema_esperado_e_no_item():
+    colunas = EXPECTED_COLUMNS["mart_mercado"]
+
+    assert colunas["n_escolas_razao"] == "INTEGER"
+    assert colunas["razao_alunos_docente_vinculo"] == "FLOAT"
+    assert colunas["is_sigilo_agregado"] == "BOOLEAN"
+    campos = set(MarketItem.model_fields)
+    for nome in ("n_escolas_razao", "razao_alunos_docente_vinculo", "is_sigilo_agregado"):
+        assert nome in colunas
+        assert nome in campos
+
+
+def test_sigilo_agregado_gera_aviso_uma_vez_e_preserva_null(client, repository):
+    repository.municipios = [municipio_row()]
+    repository.markets = [
+        market_row(
+            etapa="bas",
+            is_sigilo_agregado=False,
+            razao_alunos_docente_vinculo=18.5,
+            n_escolas_razao=12,
+        ),
+        market_row(
+            etapa="pre",
+            is_sigilo_agregado=True,
+            razao_alunos_docente_vinculo=None,
+            n_escolas_razao=2,
+        ),
+        market_row(
+            etapa="med",
+            is_sigilo_agregado=False,
+            razao_alunos_docente_vinculo=21.0,
+            n_escolas_razao=8,
+        ),
+    ]
+
+    body = client.get("/v1/markets/3106200", params={"ano": 2025}).json()
+
+    assert body["meta"]["avisos"] == ["SIGILO_AGREGADO"]
+    items = {item["etapa"]: item for item in body["data"]["items"]}
+    sigiloso = items["pre"]
+    assert sigiloso["razao_alunos_docente_vinculo"] is None
+    assert sigiloso["is_sigilo_agregado"] is True
+    assert sigiloso["n_escolas_razao"] == 2
+    assert items["bas"]["razao_alunos_docente_vinculo"] == 18.5
+    assert items["bas"]["is_sigilo_agregado"] is False
+
+
+def test_sem_sigilo_nao_gera_aviso(client, repository):
+    repository.municipios = [municipio_row()]
+    repository.markets = [
+        market_row(etapa="bas", is_sigilo_agregado=False, n_escolas_razao=10),
+        market_row(etapa="med", is_sigilo_agregado=False, n_escolas_razao=4),
+    ]
+
+    body = client.get("/v1/markets/3106200", params={"ano": 2025}).json()
+
+    assert "SIGILO_AGREGADO" not in body["meta"]["avisos"]
+    assert body["meta"]["avisos"] == []
+    assert all(
+        item["is_sigilo_agregado"] is False for item in body["data"]["items"]
+    )
+
+
+def test_tri_estado_null_nao_vira_aviso_nem_zero(client, repository):
+    repository.municipios = [municipio_row()]
+    repository.markets = [
+        market_row(
+            etapa="bas",
+            is_sigilo_agregado=None,
+            razao_alunos_docente_vinculo=None,
+            n_escolas_razao=None,
+        ),
+        market_row(
+            etapa="prof",
+            is_sigilo_agregado=False,
+            razao_alunos_docente_vinculo=None,
+            n_escolas_razao=None,
+        ),
+    ]
+
+    body = client.get("/v1/markets/3106200", params={"ano": 2025}).json()
+
+    assert body["meta"]["avisos"] == []
+    items = {item["etapa"]: item for item in body["data"]["items"]}
+    assert items["bas"]["is_sigilo_agregado"] is None
+    assert items["bas"]["razao_alunos_docente_vinculo"] is None
+    assert items["bas"]["n_escolas_razao"] is None
+    assert items["prof"]["n_escolas_razao"] is None
+    assert items["prof"]["razao_alunos_docente_vinculo"] is None
+    assert items["prof"]["is_sigilo_agregado"] is False
+
+
+def test_definicoes_traz_notas_e_sigilo(client, repository):
+    repository.municipios = [municipio_row()]
+    repository.markets = [market_row(etapa="bas")]
+
+    body = client.get(
+        "/v1/markets/3106200", params={"ano": 2025, "etapa": "bas"}
+    ).json()
+
+    definicoes = body["meta"]["definicoes"]
+    for chave, texto in NOTAS_EFICIENCIA.items():
+        assert definicoes[chave] == texto
+    assert "sigilo_agregado" in definicoes
+    assert "prof" in definicoes["sigilo_agregado"]
+
+
+def test_nove_etapas_sem_sigilo_mantem_cobertura_e_avisos_vazios(client, repository):
+    repository.municipios = [municipio_row()]
+    repository.markets = [
+        market_row(
+            etapa=etapa,
+            is_sigilo_agregado=False,
+            n_escolas_razao=None if etapa in ("prof", "eja", "esp") else 5,
+            razao_alunos_docente_vinculo=None if etapa in ("prof", "eja", "esp") else 20.0,
+        )
+        for etapa in ETAPAS
+    ]
+
+    body = client.get("/v1/markets/3106200", params={"ano": 2025}).json()
+
+    assert body["meta"]["cobertura"] is None
+    assert body["meta"]["etapa"] is None
+    assert body["meta"]["avisos"] == []
+    items = {item["etapa"]: item for item in body["data"]["items"]}
+    assert items["prof"]["n_escolas_razao"] is None
+    assert items["prof"]["razao_alunos_docente_vinculo"] is None
+    assert items["prof"]["is_sigilo_agregado"] is False
+    assert items["bas"]["n_escolas_razao"] == 5
+    assert items["bas"]["razao_alunos_docente_vinculo"] == 20.0

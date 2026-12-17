@@ -299,6 +299,59 @@ universo (pública/inativa) → 404 `NAO_ENCONTRADO` com detalhe do universo;
 de série): mat_t / mat_{t-1} × 100. **Não é taxa de evasão.**" (2b R4 — nenhum
 campo/rota/label chamado "evasão").
 
+**Eficiência (mvp-5, `t_517adc32`).** O item traz as **38** colunas de
+eficiência do serving, repassadas como publicadas (sem `COALESCE`, sem default,
+sem arredondamento; o mapper só faz `row.get`). A exposição é **tri-estado:
+`NULL ≠ FALSE ≠ 0`** — ausência é `null`, `false` é resposta avaliada e `0` só
+sai quando é valor medido. `razao_alunos_docente` é a razão BAS, exata e
+**por vínculo** (o docente conta uma vez em cada escola em que leciona — não é
+por pessoa). ATU, HAD e DSU são valor **oficial INEP**, sem recálculo pela API.
+
+Bloco (a) — razão alunos-docente + as 4 flags D3 **mutuamente exclusivas**, com
+precedência `missing` → `nao_aplicavel` → `inconsistente` → `abaixo_porte`:
+`razao_alunos_docente`, `is_razao_alunos_docente_missing`,
+`is_razao_alunos_docente_nao_aplicavel`,
+`is_razao_alunos_docente_inconsistente`,
+`is_razao_alunos_docente_abaixo_porte`.
+
+Bloco (b) — ATU (alunos por turma), HAD (horas-aula diária média) e DSU (% de
+funções docentes com curso superior) por etapa
+(`{creche, pre, fund_ai, fund_af, med}`), cada valor com a flag `_missing`, e as
+três flags `possui_*` de presença no arquivo oficial (TRUE = escola×ano existe
+no arquivo; FALSE = ausente; null = não avaliado):
+
+- presença no arquivo oficial: `possui_atu`, `possui_had`, `possui_dsu`;
+- ATU: `atu_media_alunos_turma_creche`, `is_atu_media_alunos_turma_creche_missing`,
+  `atu_media_alunos_turma_pre`, `is_atu_media_alunos_turma_pre_missing`,
+  `atu_media_alunos_turma_fund_ai`, `is_atu_media_alunos_turma_fund_ai_missing`,
+  `atu_media_alunos_turma_fund_af`, `is_atu_media_alunos_turma_fund_af_missing`,
+  `atu_media_alunos_turma_med`, `is_atu_media_alunos_turma_med_missing`;
+- HAD: `had_media_horas_aula_creche`, `is_had_media_horas_aula_creche_missing`,
+  `had_media_horas_aula_pre`, `is_had_media_horas_aula_pre_missing`,
+  `had_media_horas_aula_fund_ai`, `is_had_media_horas_aula_fund_ai_missing`,
+  `had_media_horas_aula_fund_af`, `is_had_media_horas_aula_fund_af_missing`,
+  `had_media_horas_aula_med`, `is_had_media_horas_aula_med_missing`;
+- DSU: `dsu_pct_docentes_superior_creche`,
+  `is_dsu_pct_docentes_superior_creche_missing`,
+  `dsu_pct_docentes_superior_pre`,
+  `is_dsu_pct_docentes_superior_pre_missing`,
+  `dsu_pct_docentes_superior_fund_ai`,
+  `is_dsu_pct_docentes_superior_fund_ai_missing`,
+  `dsu_pct_docentes_superior_fund_af`,
+  `is_dsu_pct_docentes_superior_fund_af_missing`,
+  `dsu_pct_docentes_superior_med`,
+  `is_dsu_pct_docentes_superior_med_missing`.
+
+Bloco (c) — `meta.definicoes` traz as 4 notas metodológicas (`eficiencia_vinculo`,
+`eficiencia_etapa_aproximacao`, `eficiencia_sem_carga_horaria`,
+`indicadores_oficiais_inep`), cópia literal do contrato de serving.
+
+A razão por etapa (`_aprox`, aproximação que conta o docente em cada etapa em
+que leciona) **não é exposta** nesta rota; `prof`, `eja` e `esp` não têm razão
+alunos-docente. Política de produto: os indicadores de eficiência servem para
+comparar concorrentes e qualificar oportunidades — **não ranquear escola individual**
+(não considera carga horária: mede intensidade de pessoal, não qualidade).
+
 ### `GET /v1/schools/{co_entidade}/competitors`
 Comparação **municipal**: "Escolas privadas ativas no mesmo município e ano
 censitário (MG)". Fonte `mart_competidores` (grão `co_entidade × nu_ano_censo`,
@@ -330,6 +383,25 @@ Cada item traz `cobertura` (5 contagens de `mart_mercado`) e `concentracao[]`
 `soma_share_pct`, `recorte`, `nivel`, `n_competidores`).
 `n_escolas_entraram`/`n_escolas_ativas_com_baseline`/`n_escolas_sairam` são NULL
 no primeiro ano da série e continuam `null`.
+
+**Eficiência e sigilo agregado (mvp-5, `t_f9b7b7d0`).** Cada item traz ainda os
+**3** campos de eficiência do agregado municipal:
+
+- `n_escolas_razao`: escolas que entraram no Σmat/Σdoc (contagem efetiva que o
+  sigilo usa; `null` em etapa sem indicador — nunca `0` implícito);
+- `razao_alunos_docente_vinculo`: Σ matrícula / Σ docentes por vínculo (não por
+  pessoa) — `null` quando suprimida por sigilo ou em etapa sem indicador, nunca
+  `0`;
+- `is_sigilo_agregado`: `TRUE` = razão suprimida, `FALSE` = valor publicado **ou**
+  etapa sem indicador, `null` = não avaliado. Tri-estado (`NULL ≠ FALSE ≠ 0`).
+
+Regra de sigilo (feita no dbt, mínimo de 3 escolas): `n_escolas_razao` abaixo do
+mínimo ⇒ `razao_alunos_docente_vinculo` vem `null`, `is_sigilo_agregado=true` e
+`meta.avisos` traz `SIGILO_AGREGADO`. Etapa sem indicador (`prof`/`eja`/`esp`) ⇒
+`is_sigilo_agregado=false` com `n_escolas_razao` nulo — ausência de indicador,
+não "sem supressão". A API só repassa a linha: não recalcula, não mascara e não
+converte `null` em `0`. A regra está declarada em
+`meta.definicoes.sigilo_agregado`.
 
 ### `GET /v1/markets/{co_municipio}/share`
 `ano` e `etapa` **obrigatórios**; `entidade_tipo` default `escola`;
@@ -661,6 +733,20 @@ impedem ler a razão da POF como indicador municipal.
     leitura (`no_municipio` de `mart_escola_indicadores`, `NULLS LAST` no
     desempate). Nada de `expected_schema.py` mudou: todas as colunas já estão
     em `_MART_ESCOLA_INDICADORES`, `_MART_ESCOLA` e `_MART_MERCADO`.
+20. **Eficiência estende os endpoints existentes, sem rota nova**
+    (`t_517adc32`, `t_f9b7b7d0`). As 41 colunas entram em
+    `/v1/schools/{co_entidade}/indicators` (38) e `/v1/markets/{co_municipio}`
+    (3) porque o grão é o mesmo dos endpoints — escola × ano Censo e
+    município × ano Censo × etapa — e o `SELECT` é derivado de
+    `EXPECTED_COLUMNS` (`queries._columns`), então a projeção acompanha o
+    schema sem um segundo caminho de consulta. Nenhuma rota, parâmetro ou
+    tabela nova.
+21. **`BIGINT` do contrato vira `INTEGER` na API** (normalização de
+    `INFORMATION_SCHEMA`). `n_escolas_razao` chega do serving como INT64 e o
+    `INFORMATION_SCHEMA` o reporta assim; a normalização de tipos do startup
+    (decisão 8) traduz `INT64 → INTEGER` e o campo é declarado `int | None`
+    (`INTEGER`), como os demais contadores — sem conversão de valor nem
+    mudança no contrato de dados.
 
 ## Custo por consulta (dry-run contra `panorama-escola-staging`, sem faturamento)
 
@@ -674,9 +760,9 @@ impedem ler a razão da POF como indicador municipal.
 | `concentracao` | 41,3 MB |
 | `mantenedora_share` (`ano` + `etapa`) | **25,2 MB** (25 185 335 bytes) |
 | `rede_serie` / `rede_unidades` (`/v1/mantenedoras/{cnpj_raiz}/resumo`, `V7-D R1`) | **31 457 280 bytes faturados cada** (10 053 781 / 6 095 091 / 10 672 067 / 5 709 987 processados; vista = 62 914 560 faturados) — jobs reais `--nouse_cache` de 17/12/2026 |
-| `indicators` | 21,8 MB |
+| `indicators` (runtime, 82 colunas) | **15 910 375 bytes** (15,9 MB) — medido em 2026-12-15 (card `t_517adc32`); baseline runtime 14 549 471 bytes (44 colunas) |
 | `school_evolution` (`mart_escola`, 9 colunas) | **19 106 592 bytes** (19,1 MB) |
-| `market` | 21,2 MB |
+| `market` (runtime) | **2 503 989 bytes** (2,5 MB) — medido em 2026-12-17 (card `t_f9b7b7d0`); `market_concentration` no mesmo dry-run = 4 630 469 bytes |
 | `competidores` | 14,6 MB |
 | `meta_publicacao` (snapshot de `/v1/meta`) | 13.049.783 bytes (13,0 MB) |
 | `mantenedora` (lookup em `dim_mantenedora`) | **8,8 MB** (8 827 382 bytes) |
@@ -711,6 +797,16 @@ leitura mais frequente da API em número de requisições, mas **não** por
 requisição: um snapshot por instância a cada `API_META_REFRESH_SECONDS`
 (default 300 s), com refresh *single-flight* — N requisições concorrentes com o
 TTL vencido geram **uma** consulta.
+
+O `indicators` e o `market` foram remedidos em **runtime** pelo mesmo
+`dry_run_templates.py` (linhas novas de `production_queries`, que espelham o
+`SELECT` real do endpoint) contra `panorama-escola-staging`: `indicators` em
+2026-12-15 (card `t_517adc32`), **15 910 375 bytes** com as 82 colunas (eram
+14 549 471 bytes com as 44 anteriores; o valor antigo de 21,8 MB media o
+template legado, não o runtime) e `market` em 2026-12-17 (card `t_f9b7b7d0`),
+**2 503 989 bytes** — `market_concentration` no mesmo dry-run deu
+**4 630 469 bytes**. O `indicators` fica abaixo do gatilho de 40 MiB
+(`41 943 040` bytes) e o `market` abaixo do teto de 32 MiB (`33 554 432` bytes).
 
 ### Custo medido do `/location` (card `t_b721d810`)
 

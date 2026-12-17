@@ -7,13 +7,14 @@ from typing import Any, Mapping
 
 from panorama_api.config import Settings
 from panorama_api.contract import (
+    NOTAS_EFICIENCIA,
     UNIVERSO_ESCOLAS_ATIVAS_MG,
     EntidadeTipo,
     Etapa,
 )
 from panorama_api.core.errors import ano_fora_do_contrato, not_found
 from panorama_api.repositories.serving import ServingRepository
-from panorama_api.schemas.common import build_meta, page_from
+from panorama_api.schemas.common import aviso_sigilo_agregado, build_meta, page_from
 from panorama_api.schemas.markets import (
     Concentracao,
     Market,
@@ -35,6 +36,18 @@ COBERTURA_KEYS = (
     "n_escolas_mat_linha_missing",
     "n_escolas_mat_valor_missing",
     "n_escolas_mat_missing",
+)
+
+#: Definição publicada em `meta.definicoes` da rota de mercado. A supressão é
+#: feita no dbt (`min_escolas_agregado = 3`); a API só repassa — não recalcula,
+#: não mascara e não converte `null` em 0. `FALSE` em `prof`/`eja`/`esp` é
+#: ausência de indicador (`n_escolas_razao` nulo), não "sem supressão".
+DEFINICAO_SIGILO = (
+    "Sigilo agregado (regra do dbt, mínimo de 3 escolas): TRUE = razão suprimida "
+    "porque `n_escolas_razao` ficou abaixo do mínimo — `razao_alunos_docente_vinculo` "
+    "vem null e `meta.avisos` traz `SIGILO_AGREGADO`. FALSE = valor publicado ou "
+    "etapa sem indicador (`prof`/`eja`/`esp`, com `n_escolas_razao` null). "
+    "null = não avaliado. A API não recalcula nem converte em 0."
 )
 
 
@@ -75,6 +88,9 @@ def _market_item(
         n_escolas_entraram=row.get("n_escolas_entraram"),
         n_escolas_ativas_com_baseline=row.get("n_escolas_ativas_com_baseline"),
         n_escolas_sairam=row.get("n_escolas_sairam"),
+        n_escolas_razao=row.get("n_escolas_razao"),
+        razao_alunos_docente_vinculo=row.get("razao_alunos_docente_vinculo"),
+        is_sigilo_agregado=row.get("is_sigilo_agregado"),
         cobertura=_cobertura(row),
         concentracao=concentracao,
     )
@@ -114,6 +130,8 @@ def market(
         tabela=TABELA_MERCADO,
         # `cobertura` é por etapa: só é agregável quando a resposta tem 1 linha.
         cobertura=items[0].cobertura if len(items) == 1 else None,
+        definicoes={**NOTAS_EFICIENCIA, "sigilo_agregado": DEFINICAO_SIGILO},
+        avisos=aviso_sigilo_agregado(rows),
     )
     data = Market(
         co_municipio=co_municipio,
