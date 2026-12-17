@@ -29,15 +29,7 @@
   </div>
 
   <div id="rede">
-    <div class="kpis" id="kpis-rede">
-      {% for kpi in kpis %}
-      <div class="kpi">
-        <p class="kpi__rotulo">{{ kpi.rotulo }}</p>
-        <p class="kpi__valor{% if kpi.classe %} {{ kpi.classe }}{% endif %}">{{ kpi.valor }}</p>
-        <p class="kpi__nota">{{ kpi.nota }}</p>
-      </div>
-      {% endfor %}
-    </div>
+    <div class="kpis" id="kpis-rede">{% for kpi in kpis %}<div class="kpi"><p class="kpi__rotulo">{{ kpi.rotulo }}</p><p class="kpi__valor{% if kpi.classe %} {{ kpi.classe }}{% endif %}">{{ kpi.valor }}</p><p class="kpi__nota">{{ kpi.nota }}</p></div>{% endfor %}</div>
 
     <section class="painel" id="serie" aria-labelledby="titulo-serie-rede">
       <div class="painel__cabecalho">
@@ -64,22 +56,7 @@
               <th class="num" scope="col">{{ serie.coluna_share }}</th>
             </tr>
           </thead>
-          <tbody id="corpo-serie-rede">
-            {% for linha in serie.linhas %}
-            <tr>
-              <th scope="row">{{ linha.ano | fmt_ano }}</th>
-              {% if linha.ausente %}
-              <td class="num">sem unidade ativa</td>
-              <td class="num">—</td>
-              <td class="num">—</td>
-              {% else %}
-              <td class="num">{% if linha.mat_ausente %}<span class="sem-dado">sem dado</span>{% else %}{{ linha.mat_texto }}{% endif %}</td>
-              <td class="num{% if linha.var_classe %} {{ linha.var_classe }}{% endif %}">{{ linha.var_texto }}</td>
-              <td class="num">{% if linha.share_ausente %}<span class="sem-dado">sem dado</span>{% else %}{{ linha.share_texto }}{% endif %}</td>
-              {% endif %}
-            </tr>
-            {% endfor %}
-          </tbody>
+          <tbody id="corpo-serie-rede">{% for linha in serie.linhas %}<tr><th scope="row">{{ linha.ano | fmt_ano }}</th>{% if linha.ausente %}<td class="num">sem unidade ativa</td><td class="num">—</td><td class="num">—</td>{% else %}<td class="num">{% if linha.mat_ausente %}<span class="sem-dado">sem dado</span>{% else %}{{ linha.mat_texto }}{% endif %}</td><td class="num{% if linha.var_classe %} {{ linha.var_classe }}{% endif %}">{{ linha.var_texto }}</td><td class="num">{% if linha.share_ausente %}<span class="sem-dado">sem dado</span>{% else %}{{ linha.share_texto }}{% endif %}</td>{% endif %}</tr>{% endfor %}</tbody>
         </table>
       </div>
     </section>
@@ -92,20 +69,7 @@
         </div>
         {% if unidades %}
         <ul class="ranking" id="unidades-rede">
-          {% for unidade in unidades %}
-          <li>
-            <span class="ranking__pos">{% if unidade.pos is not none %}{{ unidade.pos }}.{% else %}—{% endif %}</span>
-            <div>
-              <p class="ranking__nome">
-                <a href="{{ app_prefix }}/escolas/{{ unidade.co_entidade }}">{{ unidade.nome }}</a>
-              </p>
-              <p class="ranking__meta">
-                {% if unidade.mat is none %}sem matrícula publicada{% else %}{{ unidade.mat | fmt_contagem }} matrículas · {{ unidade.yoy_texto }}{% endif %}{% if unidade.municipio_link %} · <a class="acao-tabela" href="{{ unidade.municipio_link }}">{{ unidade.no_municipio }}</a>{% endif %}
-              </p>
-            </div>
-            <span class="barra-share">{% if unidade.barra %}{{ unidade.barra }}{% endif %}<span class="barra-share__valor">{% if unidade.share is not none %}{{ unidade.share | fmt_nulo }}%{% else %}<span class="sem-dado">sem dado</span>{% endif %}</span></span>
-          </li>
-          {% endfor %}
+          {%- for unidade in unidades %}<li><span class="ranking__pos">{% if unidade.pos is not none %}{{ unidade.pos }}.{% else %}—{% endif %}</span><div><p class="ranking__nome"><a href="{{ app_prefix }}/escolas/{{ unidade.co_entidade }}">{{ unidade.nome }}</a></p><p class="ranking__meta">{% if unidade.mat is none %}sem matrícula publicada{% else %}{{ unidade.mat | fmt_contagem }} matrículas · {{ unidade.yoy_texto }}{% endif %}{% if unidade.municipio_link %} · <a class="acao-tabela" href="{{ unidade.municipio_link }}">{{ unidade.no_municipio }}</a>{% endif %}</p></div><span class="barra-share">{% if unidade.barra %}{{ unidade.barra }}{% endif %}<span class="barra-share__valor">{% if unidade.share is not none %}{{ unidade.share | fmt_nulo }}%{% else %}<span class="sem-dado">sem dado</span>{% endif %}</span></span></li>{% endfor -%}
         </ul>
         {% else %}
         <div class="estado-vazio">
@@ -128,29 +92,10 @@
             <thead>
               <tr>
                 <th scope="col">Unidade</th>
-                {% for _campo, rotulo, titulo in colunas_oferta %}
-                <th class="num" scope="col" title="{{ titulo }}">{{ rotulo }}</th>
-                {% endfor %}
+                {% for _campo, rotulo, titulo in colunas_oferta %}<th class="num" scope="col" title="{{ titulo }}">{{ rotulo }}</th>{% endfor %}
               </tr>
             </thead>
-            <tbody id="corpo-cobertura-rede">
-              {% for linha in cobertura %}
-              <tr>
-                <th scope="row">{{ linha.nome }}</th>
-                {% for celula in linha.celulas %}
-                <td class="num"><span class="oferta" data-estado="{{ celula.estado }}"><span class="oferta__ponto" aria-hidden="true"></span>{{ celula.texto }}</span></td>
-                {% endfor %}
-              </tr>
-              {% else %}
-              <tr>
-                <td colspan="8">
-                  <div class="estado-vazio">
-                    <h3>nenhuma unidade ativa em {{ ano | fmt_ano }}</h3>
-                  </div>
-                </td>
-              </tr>
-              {% endfor %}
-            </tbody>
+            <tbody id="corpo-cobertura-rede">{% for linha in cobertura %}<tr><th scope="row">{{ linha.nome }}</th>{% for celula in linha.celulas %}<td class="num"><span class="oferta" data-estado="{{ celula.estado }}"><span class="oferta__ponto" aria-hidden="true"></span>{{ celula.texto }}</span></td>{% endfor %}</tr>{% else %}<tr><td colspan="8"><div class="estado-vazio"><h3>nenhuma unidade ativa em {{ ano | fmt_ano }}</h3></div></td></tr>{% endfor %}</tbody>
           </table>
         </div>
         <p class="legenda legenda--pontos">
