@@ -382,6 +382,67 @@ de `LIMIT L+1`; **sem** `page.total`.
 Raiz inexistente → 404; raiz existente sem linha no recorte → **200** com
 `data.items: []` e `page.returned = 0` (ausência ≠ zero).
 
+### `GET /v1/mantenedoras/{cnpj_raiz}/resumo`
+Série anual, unidades e oferta da rede (`V7-D R1`). **Duas** consultas
+(`rede_serie` + `rede_unidades`): `mart_escola_indicadores` da rede
+(`cnpj_raiz_mantenedora = @id`, `etapa = 'bas'` fixa, `NOT is_cnpj_generic`) ⟕
+`mart_mercado` (série) e `LEFT JOIN mart_escola` do ano (oferta `of_*`).
+`cnpj_raiz` fora de `^\d{8}$` → **422** `PARAMETRO_INVALIDO` (`loc` path).
+`co_municipio` opcional (`^31\d{5}$`; inválido → 422): ausente = recorte
+**estadual (MG)**, presente = recorte municipal. `ano` opcional: ausente = maior
+ano de `APP_ANOS_DISPONIVEIS` (`settings`); fora dessa lista → **404**
+`ANO_FORA_DO_CONTRATO` (mesmo tratamento das outras rotas); fora de 2000–2100 →
+422. Allowlist de query `MANTENEDORA_RESUMO_PARAMS = {"co_municipio", "ano"}`:
+qualquer outro parâmetro → **400** `PARAMETRO_INVALIDO`.
+Série vazia (nenhuma escola privada ativa de MG com a raiz em ano algum,
+incluindo a raiz genérica `99999999`/`00000000`, que o `NOT is_cnpj_generic`
+exclui; ou, no recorte municipal, nenhuma unidade no município em ano algum) →
+**404** `NAO_ENCONTRADO` com **1 consulta** (a série). Raiz com série mas sem
+unidade no `ano` pedido → **200** com `serie` completa e `unidades: []` (**2**
+consultas).
+`data`: `cnpj_raiz_mantenedora`, `co_municipio` (`null` no recorte estadual),
+`ano_referencia`, `serie[]` (1 item por `nu_ano_censo` em que a rede tem escola
+privada ativa em MG, ascendente) e `unidades[]` (do `ano_referencia`, ordem
+`qt_mat_bas DESC NULLS LAST, co_entidade ASC`, escrito como
+`(i.qt_mat_bas IS NULL), i.qt_mat_bas DESC, i.co_entidade ASC`).
+`serie[]`: comuns `nu_ano_censo`, `mat_rede` (Σ `qt_mat_bas`; `null` se todas
+nulas — nunca 0), `n_unid`, `n_unid_com_mat`, `n_unid_missing`; municipal
+`qt_mat_privada`, `n_escolas_privadas`; estadual `mat_rede_coberta`, `n_mun`,
+`qt_mat_privada_mg`, `n_mun_denominador_nulo`, `municipio_maior`
+(`{co_municipio, no_municipio, mat_rede}` do município de maior `mat_rede` do
+ano, `null` quando não há).
+`unidades[]`: `co_entidade`, `no_entidade`, `co_municipio`, `no_municipio`,
+`qt_mat_bas`, `is_qt_mat_bas_missing`, `crescimento_yoy_pct`,
+`share_privado_pct`, `is_abaixo_porte`, `rank_mat_municipio` (valores da mart
+**como publicados**, não recalculados), os 7 `of_*` como `bool | null`
+(tri-estado: `1` → true, `0` → false, `NULL` → null) e `is_oferta_desconhecida`
+(`null` quando a unidade não tem linha em `mart_escola` no ano — **nunca**
+`false`). O recorte municipal projeta `i.co_municipio`/`i.no_municipio` da
+própria linha de indicadores (sem JOIN extra) para o item ter a mesma forma nos
+dois recortes.
+`share_privado_pct` e `variacao_pct` são **calculados no serviço** com as
+regras 3.3 de `rede.md` / macros `inep_pct_porte` e `inep_growth_pct`
+(`panorama_escola/dbt/macros/inep_analitica.sql`, piso de porte
+`PORTE_MINIMO_MATRICULA = 10`): share = municipal `mat_rede ÷ qt_mat_privada`,
+estadual `mat_rede_coberta ÷ qt_mat_privada_mg`, com clamp em [0, 100];
+variação = `100 × (t − t−1) ÷ t−1` sobre `mat_rede`, sem clamp. Numerador ou
+denominador `NULL`, denominador `≤ 0` ou numerador abaixo do porte → `null`
+(nunca 0). No recorte estadual, município com escola privada e `qt_mat_privada`
+nulo fica fora do numerador **e** do denominador, e `n_mun_denominador_nulo`
+declara quantos.
+`meta`: `universo = privadas_ativas_mg`, `etapa = "bas"`, `ano_referencia`,
+`fonte.tabela = mart_escola_indicadores`, `definicoes.share_rede` (texto
+conforme o recorte) e `definicoes.variacao_anual`, `contract_version = mvp-5`.
+Não há `page` (não é endpoint de lista). `200` com `ETag`; `If-None-Match`
+igual → `304` (mecanismo existente de `core/http_cache.py`).
+Paridade viva contra `panorama-escola-staging` (2026-12-17): SESI `03773834`
+em BH → `mat_rede` 4133…4984, `n_unid` 7 em 2025, share 2025 =
+`2.892259839138357` % (idêntico ao `share_privado_pct` de
+`/v1/mantenedoras/03773834/share?ano=2025&etapa=bas&co_municipio=3106200`);
+estadual → `mat_rede` 18313…23217, `n_unid` 42, `n_mun` 31,
+`n_mun_denominador_nulo` 3; SENAI `03773700` → 51 unidades em 2025;
+`00000001` → 404.
+
 ### `GET /v1/municipios/{co_municipio}/contexto`
 Contexto populacional e de renda do município (`t_d070bbf0`), a partir de
 `mart_contexto_municipio`: **29 colunas**, grão de 1 linha por município × ano
@@ -584,6 +645,22 @@ impedem ler a razão da POF como indicador municipal.
     autenticação por rota (o gate é o IAM do Cloud Run); o que protege o uso é
     `meta.definicoes` (`razao_educacao_renda`, `conceito_renda`,
     `faixa_censo_id`, `fl_edicao_calibracao`, `proveniencia`).
+19. **`/resumo` é a vista da rede em duas consultas, não o share por ano**
+    (`V7-D R1`, card `t_72c36f4f`). A série (municipal ou estadual) e as
+    unidades do ano saem de `mart_escola_indicadores` (+ `mart_mercado` /
+    `mart_escola` no JOIN), com `etapa = 'bas'` fixa e `NOT is_cnpj_generic`
+    nas duas: o universo é `privadas_ativas_mg` e a raiz genérica fica fora
+    (404). O share e a variação anual são calculados no serviço com as regras
+    3.3 de `rede.md` (porte mínimo 10), não lidos de `mart_market_share` —
+    montar a série pela rota `/share` custaria uma chamada por ano (6 × 30 MiB
+    = 180 MiB contra 60 MiB desta rota). `n_mun_denominador_nulo` é explícito
+    porque o share estadual não é completo (3 municípios sem total privado em
+    2025). O recorte municipal projeta `co_municipio`/`no_municipio` da própria
+    linha de indicadores (sem JOIN extra) para o item de unidade ter a mesma
+    forma nos dois recortes; `municipio_maior` usa `ROW_NUMBER` sobre a mesma
+    leitura (`no_municipio` de `mart_escola_indicadores`, `NULLS LAST` no
+    desempate). Nada de `expected_schema.py` mudou: todas as colunas já estão
+    em `_MART_ESCOLA_INDICADORES`, `_MART_ESCOLA` e `_MART_MERCADO`.
 
 ## Custo por consulta (dry-run contra `panorama-escola-staging`, sem faturamento)
 
@@ -596,6 +673,7 @@ impedem ler a razão da POF como indicador municipal.
 | `history` | 123,0 MB |
 | `concentracao` | 41,3 MB |
 | `mantenedora_share` (`ano` + `etapa`) | **25,2 MB** (25 185 335 bytes) |
+| `rede_serie` / `rede_unidades` (`/v1/mantenedoras/{cnpj_raiz}/resumo`, `V7-D R1`) | **31 457 280 bytes faturados cada** (10 053 781 / 6 095 091 / 10 672 067 / 5 709 987 processados; vista = 62 914 560 faturados) — jobs reais `--nouse_cache` de 17/12/2026 |
 | `indicators` | 21,8 MB |
 | `school_evolution` (`mart_escola`, 9 colunas) | **19 106 592 bytes** (19,1 MB) |
 | `market` | 21,2 MB |
@@ -685,6 +763,29 @@ O teto do card é **33 554 432 bytes (32 MiB)** por escola (baseline do mart:
 16,9 MB), com folga de ~13,4 MB. O `dry_run_templates.py` falha (exit 1) se a
 consulta passar do teto, e a projeção do `/history` (60+ colunas, 123 MB) é
 proibida aqui — é o principal risco de custo desta rota.
+
+### Custo medido do `/resumo` (card `t_72c36f4f`)
+
+`GET /v1/mantenedoras/{cnpj_raiz}/resumo` faz **duas** consultas; cada uma
+fatura 30 MiB (piso de 10 MiB por tabela/vista do BigQuery), então a vista
+fatura **62 914 560 bytes (60 MiB)** nos dois recortes. Medido em 2026-12-17
+com jobs reais (`--nouse_cache`, `--maximum_bytes_billed=300000000`) e
+`bq show -j` contra `panorama-escola-staging` (SESI `03773834`, BH `3106200`,
+ano 2025):
+
+| consulta | job (amostra) | processado (B) | **faturado (B)** | linhas |
+|---|---|---:|---:|---:|
+| `rede_serie` municipal | `rede_serie_municipal_1797506373_15487` | 10 053 781 | **31 457 280** | 6 |
+| `rede_unidades` municipal | `rede_unid_municipal_1797506378_29159` | 6 095 091 | **31 457 280** | 7 |
+| `rede_serie` estadual | `rede_serie_estadual_1797506383_3540` | 10 672 067 | **31 457 280** | 6 |
+| `rede_unidades` estadual | `rede_unid_estadual_1797506388_2555` | 5 709 987 | **31 457 280** | 42 |
+| **vista (2 consultas)** | | | **62 914 560** | |
+
+Cada consulta cabe no teto do card (**31 457 280 B + 10 %** = 34 603 008 B) e a
+vista no dela (**62 914 560 B + 10 %** = 69 206 016 B). O faturado é dominado
+pelo piso de 10 MiB por tabela do BigQuery, não pela projeção: as colunas a
+mais (`no_municipio`, `is_qt_mat_bas_missing`, `municipio_maior_*`) e o
+`NOT is_cnpj_generic` mudaram apenas o processado (5,7 a 10,7 MB).
 
 O teto canônico é **256 MB** (`API_BQ_MAX_BYTES_BILLED` = `268435456`), decisão
 D2 do `t_ec4d1b26`: todas as consultas acima passam, com folga menor na de share

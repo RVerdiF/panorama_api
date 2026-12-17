@@ -52,6 +52,25 @@ recorte nacional. `escolas_mg` é um valor adicional ao plano 2b, necessário po
 - `GET /v1/mantenedoras/{cnpj_raiz}/share` usa
   `mart_market_share.entidade_tipo = 'mantenedora'` **fixo no SQL** (não é
   parâmetro de query) e expõe isso em `meta.definicoes.entidade_tipo`.
+- `GET /v1/mantenedoras/{cnpj_raiz}/resumo` (`V7-D R1`) devolve a série anual
+  da rede (recorte municipal com `co_municipio` ou estadual MG sem ele), as
+  unidades do ano com oferta tri-estado e os percentuais **calculados no
+  serviço** pela regra 3.3 de `rede.md` (porte mínimo 10): `meta.definicoes`
+  traz `share_rede` e `variacao_anual`; `meta.universo = privadas_ativas_mg`,
+  `meta.etapa = bas` fixa e `meta.fonte.tabela = mart_escola_indicadores`.
+  `NULL` de matrícula, denominador ou numerador abaixo do porte continua
+  `null` — nunca 0 (`mat_rede` é `null` se todas as matrículas forem nulas;
+  denominador `0`/`null` ou numerador `< 10` → `share_privado_pct: null`; sem
+  ano anterior na série ou base `0` → `variacao_pct: null`). Série sem linha
+  nenhuma (inclui a raiz genérica, excluída por `NOT is_cnpj_generic`) ou
+  nenhuma unidade no município em ano algum → 404 com **1 consulta**; ano sem
+  unidade com a série existente → 200 com `unidades: []` (**2 consultas**).
+  No share estadual, município com escola privada e `qt_mat_privada` nulo fica
+  fora do numerador e do denominador, declarado em
+  `n_mun_denominador_nulo`; `municipio_maior` é o município de maior
+  `mat_rede` do ano. Os `of_*` das unidades saem como `bool | null`
+  (tri-estado) e `is_oferta_desconhecida` nunca vira `false` quando a flag é
+  `NULL`.
 
 ### R1.1 O que está publicado e de onde vêm os anos
 
