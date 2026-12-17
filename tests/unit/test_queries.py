@@ -442,6 +442,66 @@ def test_razao_educacao_parametriza_a_edicao_quando_filtra():
     assert "2024-2025" not in sql
 
 
+# -- índice de redes (`V7-D R3`, consulta `09`) -------------------------------
+
+
+def test_redes_indice_estadual_parametriza_so_ano_e_ordena_nulls_last():
+    sql, params = queries.redes_indice(_fq, ano=2025)
+
+    assert params == [("ano", "INT64", 2025)]
+    assert "2025" not in sql
+    assert "@mun" not in sql
+    assert (
+        "FROM `panorama-escola-staging.panorama_serving.mart_market_share`" in sql
+    )
+    assert "entidade_tipo = 'mantenedora'" in sql
+    assert "etapa = 'bas'" in sql
+    assert "nu_ano_censo = @ano" in sql
+    assert "SUM(n_unidades) AS n_unid" in sql
+    assert "COUNT(DISTINCT co_municipio) AS n_mun" in sql
+    assert "SUM(mat_entidade) AS mat_rede" in sql
+    assert "GROUP BY id_entidade" in sql
+    assert "HAVING SUM(n_unidades) > 1" in sql
+    assert "ORDER BY (mat_rede IS NULL), mat_rede DESC, id_entidade ASC" in sql
+    assert "ORDER BY mat_rede DESC" not in sql
+
+
+def test_redes_indice_municipal_parametriza_mun_e_filtra_antes_do_group_by():
+    sql, params = queries.redes_indice(_fq, ano=2025, co_municipio="3106200")
+
+    assert params == [("ano", "INT64", 2025), ("mun", "STRING", "3106200")]
+    assert "2025" not in sql
+    assert "3106200" not in sql
+    assert "co_municipio = @mun" in sql
+    assert sql.index("co_municipio = @mun") < sql.index("GROUP BY id_entidade")
+    assert "HAVING SUM(n_unidades) > 1" in sql
+    assert "ORDER BY (mat_rede IS NULL), mat_rede DESC, id_entidade ASC" in sql
+
+
+@pytest.mark.parametrize("co_municipio", [None, "3106200"])
+def test_sql_do_indice_de_redes_so_usa_parametros_ano_mun(co_municipio):
+    sql, params = queries.redes_indice(
+        _fq, ano=2025, co_municipio=co_municipio
+    )
+
+    referenciados = set(re.findall(r"@([a-z_]+)", sql))
+    assert referenciados <= {"ano", "mun"}
+    nomes = {nome for nome, _, _ in params}
+    assert nomes == referenciados
+    for nome, tipo, valor in params:
+        assert (nome, tipo) in {("ano", "INT64"), ("mun", "STRING")}
+        assert str(valor) not in sql
+
+
+def test_colunas_do_indice_de_redes_existem_no_schema_esperado():
+    """Nenhuma coluna nova: `mart_market_share` do `mvp-5` já tem as 5 usadas."""
+    usadas = ("id_entidade", "n_unidades", "co_municipio", "mat_entidade", "entidade_tipo")
+    for coluna in usadas:
+        assert coluna in EXPECTED_COLUMNS["mart_market_share"], coluna
+    for coluna in ("nu_ano_censo", "etapa"):
+        assert coluna in EXPECTED_COLUMNS["mart_market_share"], coluna
+
+
 # -- rede (`V7-D R1`): série e unidades --------------------------------------
 
 

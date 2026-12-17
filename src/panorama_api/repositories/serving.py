@@ -131,6 +131,12 @@ class ServingRepository(Protocol):
         """Unidades da rede no ano com oferta (`mart_escola` no LEFT JOIN)."""
         ...
 
+    def get_redes_indice(
+        self, *, ano: int, co_municipio: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Índice de redes (`V7-D R3`): `mart_market_share` agregada por raiz."""
+        ...
+
     def get_meta_publicacao(self) -> dict[str, Any] | None:
         """Linha única de `meta_publicacao` (run/geração/anos publicados)."""
         ...

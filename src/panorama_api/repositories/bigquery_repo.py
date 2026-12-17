@@ -306,6 +306,14 @@ class BigQueryServingRepository:
         )
         return self._run(sql, params, endpoint="rede_unidades")
 
+    def get_redes_indice(
+        self, *, ano: int, co_municipio: str | None = None
+    ) -> list[dict[str, Any]]:
+        sql, params = queries.redes_indice(
+            self._fq, ano=ano, co_municipio=co_municipio
+        )
+        return self._run(sql, params, endpoint="redes_indice")
+
     def get_meta_publicacao(self) -> dict[str, Any] | None:
         """View de publicação (1 linha). `NULL` de view vazia ⇒ `None`."""
         sql, params = queries.meta_publicacao(self._fq)
