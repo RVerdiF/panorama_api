@@ -29,6 +29,7 @@ from panorama_api.core import validation
 from panorama_api.core.errors import bad_request, invalid
 from panorama_api.schemas.competitors import CompetitorsResponse
 from panorama_api.schemas.indicators import IndicatorsResponse
+from panorama_api.schemas.mantenedoras import RedeResumoResponse
 from panorama_api.schemas.markets import MarketsResponse, ShareResponse
 from panorama_api.schemas.schools import (
     EvolutionResponse,
@@ -40,6 +41,7 @@ from panorama_api.schemas.schools import (
 from panorama_api.services import markets as service_markets
 from panorama_api.services import schools as service_schools
 from panorama_api.services import indice as service_indice
+from panorama_api.services import mantenedoras as service_mantenedoras
 from panorama_api.services import recorte as service_recorte
 from panorama_api.services.indice import IndiceMunicipios
 from panorama_api.services.meta import AnosResolvidos, anos_do_env
@@ -403,6 +405,40 @@ def share_mercado(
     )
 
 
+def rede(
+    request: Request,
+    *,
+    cnpj_raiz: str,
+    co_municipio: str | None = None,
+    ano: int | None = None,
+) -> RedeResumoResponse:
+    """Resumo da rede (mantenedora) (= ``GET /v1/mantenedoras/{cnpj}/resumo``).
+
+    Repasse fino ao caso de uso da `V7-D R1`: valida `cnpj_raiz` (8 dígitos),
+    `co_municipio` (`^31\\d{5}$`, quando presente) e `ano` com
+    `core.validation` e devolve o envelope Pydantic do `/v1`. Sem
+    `co_municipio` o recorte é estadual (MG); sem `ano` o serviço usa o maior
+    ano de `APP_ANOS_DISPONIVEIS`. A coerência `recorte × municipio` é da rota
+    (`web/routes.py`), que valida antes de chamar este seam.
+    """
+    raiz = validation.cnpj_raiz(cnpj_raiz)
+    municipio = (
+        validation.co_municipio(co_municipio, loc="query")
+        if co_municipio is not None
+        else None
+    )
+    ano_ref = validation.ano(ano)
+
+    repository, settings = fonte(request)
+    return service_mantenedoras.resumo(
+        repository,
+        settings,
+        cnpj_raiz=raiz,
+        co_municipio=municipio,
+        ano=ano_ref,
+    )
+
+
 def indice_municipios(request: Request, *, ano: int) -> IndiceMunicipios:
     """Índice de municípios (= 1 linha por município de MG, etapa `bas`)."""
     ano_ref = validation.ano(ano, required=True)
@@ -436,5 +472,6 @@ __all__ = [
     "indice_municipios",
     "localizacao_escola",
     "mercado",
+    "rede",
     "share_mercado",
 ]

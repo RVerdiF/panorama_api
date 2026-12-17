@@ -511,6 +511,18 @@ td .barra-share__trilho {
   margin-top: 12px;
 }
 
+/* --- app-only: inlines do protótipo da rede (card V7-D R2) ---
+   Os dois `style=` do `panorama-escola-rede.html` (l.61 e l.79) viram regra
+   app-only com o seletor do protótipo — a CSP `style-src 'self'` descarta o
+   atributo inline e o template fica com zero `style=`. */
+#rede #serie .tabela-rolagem {
+  margin-top: 20px;
+}
+
+#rede #unidades .definicao {
+  margin-top: 16px;
+}
+
 /* --- app-only: pilha da metodologia (card D1-E6) ---
    Tela sem contraparte no protótipo: os componentes repetidos num painel
    (`div.definicao`, `div.aviso`) não têm margem própria — no protótipo o vão
