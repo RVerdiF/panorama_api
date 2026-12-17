@@ -197,12 +197,13 @@ def contexto_base(
 ) -> dict[str, Any]:
     """Contexto comum a toda página: versões, CSS versionado e prefixo público.
 
-    ``pagina`` é a tela ativa do nav principal — uma das três entradas
-    (``"escolas"``/``"municipios"``/``"metodologia"``). Ela vira
+    ``pagina`` é a tela ativa do nav principal — uma das quatro entradas
+    (``"escolas"``/``"municipios"``/``"redes"``/``"metodologia"``). Ela vira
     ``aria-current="page"`` no item correspondente.
 
     ``area`` marca a **área** dona de uma tela-filha (ficha → ``"escolas"``;
-    mercado → ``"municipios"``); o item da área recebe ``aria-current="true"``.
+    mercado → ``"municipios"``; tela da rede → ``"redes"``); o item da área
+    recebe ``aria-current="true"``.
     É marcação mais fraca que ``"page"`` de propósito: a tela não é o índice da
     área, mas pertence a ela. Antes os itens nomeavam telas e a ficha não podia
     marcar nada (spec §2.1). ``inicio`` e as páginas de erro não passam nenhum
@@ -240,6 +241,10 @@ def contexto_base(
         # Índice de municípios (spec §1): escolher o mercado de um município.
         # A barra final é a rota do índice, não a do atalho `/app/mercados`.
         "href_mercados": f"{PREFIXO_WEB}/mercados/",
+        # Índice de redes (`V7-D R3`): escolher a rede com mais de uma unidade.
+        # Também com barra final: `/app/redes` não é rota (só o índice e a tela
+        # da mantenedora) e `/app/redes/grupo/*` continua 404 de endereço.
+        "href_redes": f"{PREFIXO_WEB}/redes/",
         "pagina_atual": pagina,
         "area_atual": area,
     }
@@ -2171,7 +2176,7 @@ def rede(
             "razão social."
         )
         migalhas = [
-            {"rotulo": "Redes", "href": None},
+            {"rotulo": "Redes", "href": f"{PREFIXO_WEB}/redes/"},
             {"rotulo": rotulo_rede, "href": None},
         ]
         subnav_itens = [
@@ -2202,7 +2207,7 @@ def rede(
             )
 
     contexto: dict[str, Any] = {
-        **contexto_base(request),
+        **contexto_base(request, area="redes"),
         "titulo": titulo,
         "tela_sub": tela_sub,
         "migalhas": migalhas,
@@ -2233,6 +2238,112 @@ def rede(
         "meta_universo": universo,
     }
     return templates().TemplateResponse(request, "rede.html", contexto)
+
+
+# -- Índice de redes (`V7-D R3`): `GET /app/redes/` ---------------------------
+
+#: Motivo do `sem dado` na matrícula do índice (`NULL ≠ 0`, AGENTS.md §6).
+MOTIVO_SEM_MATRICULA = "sem matrícula publicada"
+
+
+def _linhas_redes_indice(indice: Any) -> list[dict[str, Any]]:
+    """Linhas do índice de redes já na ordem do SQL (`mat_rede DESC NULLS LAST`).
+
+    `indice` é o envelope de :func:`dados.redes_indice` (o tipo mora no
+    `services`, que `routes.py` não importa — fronteira `test_web_fronteira`).
+    O rótulo é o do Censo até a PR-3 (`Rede CNPJ xx.xxx.xxx`); o nome da
+    razão social não está no contrato `mvp-5`. Só a coluna `Ficha` linka
+    (decisão V4-d): o destino é a tela estadual da rede.
+    """
+    return [
+        {
+            "posicao": posicao,
+            "id_entidade": linha.id_entidade,
+            "rotulo": f"Rede CNPJ {_cnpj_formatado(linha.id_entidade)}",
+            "n_unid": linha.n_unid,
+            "n_mun": linha.n_mun,
+            "mat_rede": linha.mat_rede,
+            "motivo_matricula": (
+                MOTIVO_SEM_MATRICULA if linha.mat_rede is None else None
+            ),
+            "ficha_href": f"{CAMINHO_REDES}/{linha.id_entidade}?recorte=estado",
+        }
+        for posicao, linha in enumerate(indice.linhas, start=1)
+    ]
+
+
+@router.get(
+    "/redes/",
+    response_class=HTMLResponse,
+    name="web_redes_indice",
+    summary="Índice de redes: redes com mais de uma unidade no ano",
+)
+def redes_indice(
+    request: Request,
+    municipio: str | None = None,
+) -> Response:
+    """Índice de redes (`V7-D R3`) — `/app/redes/` (`v7-d-redes.md` §9, PR-4(a)).
+
+    Tabela de casos, toda validação **antes** de qualquer consulta:
+
+    * sem `municipio` → lista estadual (273 redes em 2025), **1 consulta**
+      (`get_redes_indice`), ano = maior de `APP_ANOS_DISPONIVEIS`;
+    * `?municipio=<co>` (`^31\\d{5}$`) → a mesma consulta com o filtro do
+      município (71 redes em BH), mesmo custo; `h1`/`tela-sub` ganham
+      "em {município}" e a nota ganha "ver todas as redes →";
+    * `municipio` fora do padrão → **422** em HTML (`pagina_erro`), 0 consultas;
+    * `?municipio=` sem valor entra como string vazia → 422 (não vira lista
+      completa em silêncio);
+    * `/app/redes/grupo/...` não casa esta rota nem a da mantenedora → 404 de
+      endereço (modo grupo só na R4).
+    """
+    base = contexto_base(request, pagina="redes")
+    co_municipio: str | None = None
+    if municipio is not None:
+        try:
+            co_municipio = validation.co_municipio(municipio, loc="query")
+        except ProblemError as erro:
+            return pagina_erro(
+                request,
+                invalid(erro.detail, loc=("query", "municipio")),
+                acao={"href": base["href_redes"], "rotulo": "Ver todas as redes"},
+            )
+
+    anos = dados.anos(request).anos
+    indice = dados.redes_indice(request, ano=max(anos), co_municipio=co_municipio)
+    linhas = _linhas_redes_indice(indice)
+    nome_municipio = _nome_municipio(co_municipio) if co_municipio is not None else None
+    subnav_itens = [
+        {
+            "rotulo": "Índice de redes",
+            "href": "#indice-redes",
+            "ativo": True,
+            "classe": "",
+        },
+        {
+            "rotulo": "Buscar escolas",
+            "href": base["href_busca"],
+            "ativo": False,
+            "classe": "",
+        },
+        {
+            "rotulo": "Mercados municipais →",
+            "href": base["href_mercados"],
+            "ativo": False,
+            "classe": "subnav__saida",
+        },
+    ]
+    contexto: dict[str, Any] = {
+        **base,
+        "migalhas": [{"rotulo": "Redes", "href": None}],
+        "subnav_itens": subnav_itens,
+        "linhas": linhas,
+        "ano": indice.ano,
+        "total_linhas": len(linhas),
+        "municipio": co_municipio,
+        "municipio_nome": nome_municipio,
+    }
+    return templates().TemplateResponse(request, "redes_indice.html", contexto)
 
 
 @router.get(

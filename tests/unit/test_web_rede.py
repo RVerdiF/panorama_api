@@ -270,7 +270,7 @@ def _limpar_cache_de_paginas(cliente: TestClient) -> None:
 # -- tabela de casos: validação antes de qualquer consulta (0 chamadas) -------
 
 
-@pytest.mark.parametrize("caminho", ["/app/redes/", "/app/redes/grupo/03773834"])
+@pytest.mark.parametrize("caminho", ["/app/redes/grupo/03773834", "/app/redes/grupo/07500000"])
 def test_modo_inexistente_e_404_de_endereco_sem_consulta(caminho):
     repo = FakeRepository(rede_serie=_serie_estadual(), rede_unidades=_unidades())
     with TestClient(create_app(settings=_settings(), repository=repo)) as cliente:
@@ -508,7 +508,7 @@ def test_identidade_estadual(cliente_estadual):
     assert _title(html) == "Rede CNPJ 03.773.834 em MG — Panorama Escola"
     assert _h1(html) == "Rede CNPJ 03.773.834 em MG"
     assert (
-        '<p class="trilha"><span>Redes</span> '
+        '<p class="trilha"><a href="/app/redes/">Redes</a> '
         '<span aria-hidden="true">›</span> '
         "<span>Rede CNPJ 03.773.834</span></p>"
     ) in html

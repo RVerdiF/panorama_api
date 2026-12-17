@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import trilha, rodape_final with context %}
+{% from "partials/subnav.html" import subnav with context %}
+
+{# Índice de redes (`V7-D R3`) — desenho autorizado no PR-4(a): a página não
+   existe no protótipo (`panorama-escola-rede.html` é a tela da rede), então
+   este template segue `mercados_indice.html` e o DOM de `panorama-escola-rede.html`,
+   sem inventar bloco nem coluna além do aprovado: `tela-topo` (trilha "Redes"
+   sem ancestral, h1, tela-sub e subnav "Seções das redes"), `section#indice-redes`
+   (`h2` + `painel__nota`), `table.tabela#tabela-redes[data-ordenavel]` de 6
+   colunas (`#` · Rede · Unidades · Municípios · Matrícula · Ficha), `caption`
+   com o ano, `div.nota-metodo` e `dl.rodape-meta#meta-redes` — o protótipo
+   usa `<dl>` para `rodape-meta` (`meta-municipios`, `meta-rede`).
+
+   Regras que o template respeita:
+   * `Rede` é o rótulo do Censo ("Rede CNPJ xx.xxx.xxx"): o nome da razão
+     social só entra com a PR-3 (não existe no `mvp-5`). Só a coluna `Ficha`
+     linka (decisão V4-d), para não dobrar as paradas de tabulação; o
+     destino é a tela estadual da rede (`/app/redes/mantenedora/{raiz}?recorte=estado`);
+   * ordem inicial é a do SQL (`mat_rede DESC NULLS LAST, id_entidade ASC`); o
+     clique ordena pela regra do app (`table[data-ordenavel]` + `ordenar`, com
+     `th.ordenavel` + `button` + `span` no SSR e `data-valor` bruto) — o
+     `app.js` fica inalterado e nenhum atributo de estilo inline é emitido;
+   * `NULL ≠ 0`: matrícula nula (rede com unidades sem matrícula publicada)
+     sai como "sem dado" com `title`, nunca 0; `n_unid`/`n_mun` nulos idem;
+   * com `?municipio=` (entrada do link do mercado, PR-4(c)): h1, tela-sub e
+     a nota do painel passam a "em {município}" e a nota ganha
+     "ver todas as redes →" para `/app/redes/` — sem seletor de município
+     novo (o índice de municípios filtra por nome, não por município). #}
+{% block titulo %}Redes de Minas Gerais{% if municipio %} em {{ municipio_nome }}{% endif %} — Panorama Escola{% endblock %}
+
+{% block conteudo %}
+  <div class="tela-topo">
+    {{ trilha(migalhas) }}
+    <h1>Redes de Minas Gerais{% if municipio %} em {{ municipio_nome }}{% endif %}</h1>
+    <p class="tela-sub">
+      Mantenedoras com mais de uma unidade {% if municipio %}em {{ municipio_nome }}{% else %}em Minas Gerais{% endif %} no ano de referência: unidades, municípios e matrícula somada. O índice serve para decidir qual rede abrir.
+    </p>
+    {{ subnav(subnav_itens, "Seções das redes") }}
+  </div>
+
+  <section class="painel" id="indice-redes" aria-labelledby="titulo-redes">
+    <div class="painel__cabecalho">
+      <h2 id="titulo-redes">Redes por matrícula</h2>
+      <p class="painel__nota">
+        Redes com mais de uma unidade ativa {% if municipio %}em {{ municipio_nome }}{% else %}em Minas Gerais{% endif %} no ano de referência, ordenadas por matrícula somada.{% if municipio %} <a class="acao-tabela" href="{{ href_redes }}">ver todas as redes →</a>{% endif %}
+      </p>
+    </div>
+
+    <div class="tabela-rolagem">
+      <table class="tabela" id="tabela-redes" data-ordenavel>
+        <caption>Redes com mais de uma unidade em Minas Gerais — ano de referência {{ ano | fmt_ano }}</caption>
+        <thead>
+          <tr>
+            <th class="num" scope="col">#</th>
+            <th class="ordenavel" data-campo="rede" data-tipo="texto" scope="col"><button type="button">Rede <span aria-hidden="true">↑</span></button></th>
+            <th class="ordenavel num" data-campo="unidades" data-tipo="numero" scope="col"><button type="button">Unidades <span aria-hidden="true">↑</span></button></th>
+            <th class="ordenavel num" data-campo="municipios" data-tipo="numero" scope="col"><button type="button">Municípios <span aria-hidden="true">↑</span></button></th>
+            <th class="ordenavel num" data-campo="matricula" data-tipo="numero" aria-sort="descending" scope="col"><button type="button">Matrícula <span aria-hidden="true">↓</span></button></th>
+            <th scope="col">Ficha</th>
+          </tr>
+        </thead>
+        <tbody id="corpo-redes">
+{%- for linha in linhas %}
+<tr><td class="num sec">{{ linha.posicao }}.</td><td data-valor="{{ linha.rotulo | fmt_bruto }}">{{ linha.rotulo }}</td>{% if linha.n_unid is not none %}<td class="num metrica" data-valor="{{ linha.n_unid | fmt_bruto }}">{{ linha.n_unid | fmt_contagem }}</td>{% else %}<td class="num metrica" data-valor=""><span class="sem-dado" title="sem contagem de unidades publicada">sem dado</span></td>{% endif %}{% if linha.n_mun is not none %}<td class="num metrica" data-valor="{{ linha.n_mun | fmt_bruto }}">{{ linha.n_mun | fmt_contagem }}</td>{% else %}<td class="num metrica" data-valor=""><span class="sem-dado" title="sem contagem de municípios publicada">sem dado</span></td>{% endif %}{% if linha.mat_rede is not none %}<td class="num metrica" data-valor="{{ linha.mat_rede | fmt_bruto }}">{{ linha.mat_rede | fmt_contagem }}</td>{% else %}<td class="num metrica" data-valor=""><span class="sem-dado"{% if linha.motivo_matricula %} title="{{ linha.motivo_matricula }}"{% endif %}>sem dado</span></td>{% endif %}<td><a class="acao-tabela" href="{{ linha.ficha_href }}">Ver perfil →</a></td></tr>
+{%- endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="nota-metodo">
+      <strong>Como ler:</strong> uma rede é um CNPJ raiz com mais de uma escola privada ativa no ano. O nome é o rótulo do Censo (<code>Rede CNPJ …</code>); a razão social da Receita Federal não está no contrato de dados. Matrícula somada das unidades ativas da rede no ano.
+    </div>
+  </section>
+
+  <dl class="rodape-meta" id="meta-redes">
+    <div><dt>Ano de referência</dt><dd>{{ ano | fmt_ano }}</dd></div>
+    <div><dt>Universo</dt><dd>{{ total_linhas }} redes com mais de uma unidade</dd></div>
+    <div><dt>Fonte</dt><dd>Censo Escolar (INEP)</dd></div>
+  </dl>
+
+  {{ rodape_final() }}
+{% endblock %}

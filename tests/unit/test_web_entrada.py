@@ -359,7 +359,10 @@ def test_aria_current_marca_a_tela_ativa(cliente: TestClient):
     assert '<a href="/app/" aria-current' not in metodologia
     assert 'aria-current="true"' not in busca
     assert 'aria-current="true"' not in metodologia
-    # Redes é inerte e nunca recebe `aria-current`.
+    # Redes virou link com o índice (`V7-D R3`) e só marca `aria-current`
+    # onde é a tela: a busca e a metodologia não são a tela de Redes.
+    assert '<a href="/app/redes/">Redes</a>' in busca
+    assert '<a href="/app/redes/">Redes</a>' in metodologia
     assert re.search(r'<[^>]*aria-current[^>]*>Redes<', busca) is None
     assert re.search(r'<[^>]*aria-current[^>]*>Redes<', metodologia) is None
 
