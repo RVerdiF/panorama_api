@@ -286,6 +286,26 @@ class BigQueryServingRepository:
         )
         return self._run(sql, params, endpoint="mantenedora_share")
 
+    def get_rede_serie(
+        self, *, cnpj_raiz: str, co_municipio: str | None = None
+    ) -> list[dict[str, Any]]:
+        sql, params = queries.rede_serie(
+            self._fq, cnpj_raiz=cnpj_raiz, co_municipio=co_municipio
+        )
+        return self._run(sql, params, endpoint="rede_serie")
+
+    def get_rede_unidades(
+        self,
+        *,
+        cnpj_raiz: str,
+        co_municipio: str | None = None,
+        ano: int | None = None,
+    ) -> list[dict[str, Any]]:
+        sql, params = queries.rede_unidades(
+            self._fq, cnpj_raiz=cnpj_raiz, co_municipio=co_municipio, ano=ano
+        )
+        return self._run(sql, params, endpoint="rede_unidades")
+
     def get_meta_publicacao(self) -> dict[str, Any] | None:
         """View de publicação (1 linha). `NULL` de view vazia ⇒ `None`."""
         sql, params = queries.meta_publicacao(self._fq)

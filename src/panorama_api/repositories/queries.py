@@ -547,6 +547,183 @@ def mantenedora_share(
     return sql, params
 
 
+def rede_serie(
+    fq: TableRef, *, cnpj_raiz: str, co_municipio: str | None = None
+) -> tuple[str, Params]:
+    """Série anual da rede privada ativa em MG (`V7-D R1`), um ponto por ano.
+
+    Porte das consultas `19` (municipal) e `21` (estadual) de
+    `rede-evidencia/sql/`, com `etapa = 'bas'` fixa e `NOT is_cnpj_generic` nas
+    duas (universo `privadas_ativas_mg`: a raiz genérica fica fora da série).
+    Só `@id` (e `@mun` no recorte municipal) são parâmetros.
+
+    Municipal: soma `qt_mat_bas` por ano e `LEFT JOIN mart_mercado` do
+    município (`qt_mat_privada`, `n_escolas_privadas`). Estadual: agrega por ano
+    depois de agregar por município; numerador coberto (`mat_rede_coberta`) e
+    denominador (`qt_mat_privada_mg`) só contam municípios com total privado
+    publicado, e `n_mun_denominador_nulo` declara os excluídos. `municipio_maior_*`
+    é o município de maior `mat_rede` do ano (`ROW_NUMBER` sobre `rm`; a mesma
+    leitura de `mart_escola_indicadores`, com `no_municipio` da linha).
+    """
+    if co_municipio is not None:
+        sql = (
+            "WITH r AS (\n"
+            "  SELECT\n"
+            "    nu_ano_censo,\n"
+            "    SUM(qt_mat_bas) AS mat_rede,\n"
+            "    COUNTIF(qt_mat_bas IS NOT NULL) AS n_unid_com_mat,\n"
+            "    COUNT(*) AS n_unid,\n"
+            "    COUNTIF(is_qt_mat_bas_missing) AS n_unid_missing\n"
+            f"  FROM {fq('mart_escola_indicadores')}\n"
+            "  WHERE cnpj_raiz_mantenedora = @id\n"
+            "    AND co_municipio = @mun\n"
+            "    AND NOT is_cnpj_generic\n"
+            "  GROUP BY nu_ano_censo\n"
+            ")\n"
+            "SELECT r.*, m.qt_mat_privada, m.n_escolas_privadas\n"
+            "FROM r\n"
+            f"LEFT JOIN {fq('mart_mercado')} AS m\n"
+            "  ON m.nu_ano_censo = r.nu_ano_censo\n"
+            "  AND m.co_municipio = @mun\n"
+            "  AND m.etapa = 'bas'\n"
+            "ORDER BY r.nu_ano_censo"
+        )
+        return sql, [("id", "STRING", cnpj_raiz), ("mun", "STRING", co_municipio)]
+
+    sql = (
+        "WITH r AS (\n"
+        "  SELECT nu_ano_censo, co_municipio, no_municipio, qt_mat_bas,\n"
+        "    is_qt_mat_bas_missing\n"
+        f"  FROM {fq('mart_escola_indicadores')}\n"
+        "  WHERE cnpj_raiz_mantenedora = @id\n"
+        "    AND NOT is_cnpj_generic\n"
+        "),\n"
+        "d AS (\n"
+        "  SELECT nu_ano_censo, co_municipio, qt_mat_privada, n_escolas_privadas\n"
+        f"  FROM {fq('mart_mercado')}\n"
+        "  WHERE etapa = 'bas'\n"
+        "),\n"
+        "rm AS (\n"
+        "  SELECT\n"
+        "    nu_ano_censo,\n"
+        "    co_municipio,\n"
+        "    MAX(no_municipio) AS no_municipio,\n"
+        "    SUM(qt_mat_bas) AS mat,\n"
+        "    COUNT(*) AS n_unid,\n"
+        "    COUNTIF(qt_mat_bas IS NOT NULL) AS n_unid_com_mat,\n"
+        "    COUNTIF(is_qt_mat_bas_missing) AS n_unid_missing\n"
+        "  FROM r\n"
+        "  GROUP BY nu_ano_censo, co_municipio\n"
+        "),\n"
+        "maior AS (\n"
+        "  SELECT nu_ano_censo, co_municipio, no_municipio, mat\n"
+        "  FROM (\n"
+        "    SELECT\n"
+        "      nu_ano_censo,\n"
+        "      co_municipio,\n"
+        "      no_municipio,\n"
+        "      mat,\n"
+        "      ROW_NUMBER() OVER (\n"
+        "        PARTITION BY nu_ano_censo\n"
+        "        ORDER BY (mat IS NULL), mat DESC, co_municipio ASC\n"
+        "      ) AS rn\n"
+        "    FROM rm\n"
+        "  )\n"
+        "  WHERE rn = 1\n"
+        ")\n"
+        "SELECT\n"
+        "  d.nu_ano_censo,\n"
+        "  SUM(rm.mat) AS mat_rede,\n"
+        "  SUM(IF(d.qt_mat_privada IS NOT NULL, rm.mat, NULL)) AS mat_rede_coberta,\n"
+        "  SUM(rm.n_unid) AS n_unid,\n"
+        "  SUM(rm.n_unid_com_mat) AS n_unid_com_mat,\n"
+        "  SUM(rm.n_unid_missing) AS n_unid_missing,\n"
+        "  COUNT(rm.co_municipio) AS n_mun,\n"
+        "  SUM(d.qt_mat_privada) AS qt_mat_privada_mg,\n"
+        "  COUNTIF(d.qt_mat_privada IS NULL AND d.n_escolas_privadas > 0)\n"
+        "    AS n_mun_denominador_nulo,\n"
+        "  m.co_municipio AS municipio_maior_co_municipio,\n"
+        "  m.no_municipio AS municipio_maior_no_municipio,\n"
+        "  m.mat AS municipio_maior_mat_rede\n"
+        "FROM d\n"
+        "LEFT JOIN rm USING (nu_ano_censo, co_municipio)\n"
+        "LEFT JOIN maior AS m ON m.nu_ano_censo = d.nu_ano_censo\n"
+        "GROUP BY d.nu_ano_censo, m.co_municipio, m.no_municipio, m.mat\n"
+        "HAVING COUNT(rm.co_municipio) > 0\n"
+        "ORDER BY d.nu_ano_censo"
+    )
+    return sql, [("id", "STRING", cnpj_raiz)]
+
+
+def rede_unidades(
+    fq: TableRef,
+    *,
+    cnpj_raiz: str,
+    co_municipio: str | None = None,
+    ano: int | None = None,
+) -> tuple[str, Params]:
+    """Unidades da rede no ano com a oferta por etapa (`V7-D R1`).
+
+    Porte das consultas `02` (municipal) e `04` (estadual) de
+    `rede-evidencia/sql/`: `mart_escola_indicadores` da rede no ano com
+    `LEFT JOIN mart_escola` do ano para `of_*`/`is_oferta_desconhecida`
+    (NULL quando a unidade não tem linha na mart — nunca oferta `false`).
+    `NOT is_cnpj_generic` nas duas. Ordem `qt_mat_bas DESC NULLS LAST,
+    co_entidade ASC` (NULLS LAST escrito como `(qt_mat_bas IS NULL)`).
+
+    Só `@id`, `@mun` (municipal) e `@ano` são parâmetros. O recorte municipal
+    projeta também `co_municipio`/`no_municipio` da própria linha de
+    indicadores, para o item ter a mesma forma nos dois recortes.
+    """
+    if ano is None:
+        raise ValueError("ano é obrigatório na consulta de unidades da rede")
+
+    colunas = (
+        "i.co_entidade, i.no_entidade, i.co_municipio, i.no_municipio,\n"
+        "  i.qt_mat_bas, i.is_qt_mat_bas_missing, i.crescimento_yoy_pct,\n"
+        "  i.share_privado_pct, i.is_abaixo_porte, i.rank_mat_municipio,\n"
+        "  e.of_creche, e.of_pre, e.of_fund_ai, e.of_fund_af, e.of_med,\n"
+        "  e.of_prof, e.of_esp, e.is_oferta_desconhecida"
+    )
+    order = "ORDER BY (i.qt_mat_bas IS NULL), i.qt_mat_bas DESC, i.co_entidade ASC"
+
+    if co_municipio is not None:
+        sql = (
+            f"SELECT\n  {colunas}\n"
+            f"FROM {fq('mart_escola_indicadores')} AS i\n"
+            f"LEFT JOIN {fq('mart_escola')} AS e\n"
+            "  ON e.co_entidade = i.co_entidade\n"
+            "  AND e.nu_ano_censo = i.nu_ano_censo\n"
+            "  AND e.co_municipio = @mun\n"
+            "  AND e.nu_ano_censo = @ano\n"
+            "WHERE i.cnpj_raiz_mantenedora = @id\n"
+            "  AND i.co_municipio = @mun\n"
+            "  AND i.nu_ano_censo = @ano\n"
+            "  AND NOT i.is_cnpj_generic\n"
+            f"{order}"
+        )
+        return sql, [
+            ("id", "STRING", cnpj_raiz),
+            ("mun", "STRING", co_municipio),
+            ("ano", "INT64", ano),
+        ]
+
+    sql = (
+        f"SELECT\n  {colunas}\n"
+        f"FROM {fq('mart_escola_indicadores')} AS i\n"
+        f"LEFT JOIN {fq('mart_escola')} AS e\n"
+        "  ON e.co_entidade = i.co_entidade\n"
+        "  AND e.nu_ano_censo = i.nu_ano_censo\n"
+        "  AND e.nu_ano_censo = @ano\n"
+        "  AND e.is_mg\n"
+        "WHERE i.cnpj_raiz_mantenedora = @id\n"
+        "  AND i.nu_ano_censo = @ano\n"
+        "  AND NOT i.is_cnpj_generic\n"
+        f"{order}"
+    )
+    return sql, [("id", "STRING", cnpj_raiz), ("ano", "INT64", ano)]
+
+
 def indice_municipios(fq: TableRef, *, ano: int) -> tuple[str, Params]:
     """Índice de municípios (V4-4b): 1 linha por município de MG, etapa `bas` fixa.
 
