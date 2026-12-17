@@ -127,6 +127,90 @@ def _unidades() -> list[dict]:
     ]
 
 
+#: 46 municípios de MG para a fixture representativa do recorte estadual — a
+#: maior rede observada no dado real tem 51 unidades em 46 municípios (SENAI,
+#: `rede.md` A8); os excedentes repetem município, como no dado real.
+MUNICIPIOS_ESTADUAL = (
+    ("3106200", "Belo Horizonte"),
+    ("3100104", "Abadia dos Dourados"),
+    ("3100203", "Abaeté"),
+    ("3100302", "Abre Campo"),
+    ("3100401", "Acaiaca"),
+    ("3100500", "Açucena"),
+    ("3100609", "Água Boa"),
+    ("3100708", "Água Comprida"),
+    ("3100807", "Aguanil"),
+    ("3100906", "Águas Formosas"),
+    ("3101003", "Águas Vermelhas"),
+    ("3101102", "Aimorés"),
+    ("3101201", "Aiuruoca"),
+    ("3101300", "Alagoa"),
+    ("3101409", "Albertina"),
+    ("3101508", "Além Paraíba"),
+    ("3101607", "Alfenas"),
+    ("3101706", "Almenara"),
+    ("3101805", "Alpercata"),
+    ("3101904", "Alpinópolis"),
+    ("3102001", "Alterosa"),
+    ("3102100", "Alto Rio Doce"),
+    ("3102209", "Alvarenga"),
+    ("3102308", "Alvinópolis"),
+    ("3102407", "Alvorada de Minas"),
+    ("3102506", "Amparo do Serra"),
+    ("3102605", "Andradas"),
+    ("3102704", "Cachoeira de Pajeú"),
+    ("3102803", "Andrelândia"),
+    ("3102902", "Antônio Carlos"),
+    ("3103009", "Antônio Dias"),
+    ("3103108", "Antônio Prado de Minas"),
+    ("3103207", "Araçaí"),
+    ("3103306", "Aracitaba"),
+    ("3103405", "Araçuaí"),
+    ("3103504", "Araguari"),
+    ("3103603", "Arantina"),
+    ("3103702", "Araponga"),
+    ("3103801", "Arapuá"),
+    ("3103900", "Araújos"),
+    ("3104007", "Araxá"),
+    ("3104106", "Arceburgo"),
+    ("3104205", "Arcos"),
+    ("3104304", "Areado"),
+    ("3104403", "Argirita"),
+    ("3104502", "Arinos"),
+)
+
+
+def _unidades_estaduais_representativas(n: int = 51) -> list[dict]:
+    """`n` unidades estaduais distribuídas nos 46 municípios (51 = máximo real)."""
+    linhas: list[dict] = []
+    for i in range(n):
+        co_municipio, no_municipio = MUNICIPIOS_ESTADUAL[i % len(MUNICIPIOS_ESTADUAL)]
+        prefixo = "ESCOLA SESI" if i < len(MUNICIPIOS_ESTADUAL) else "ESCOLA SENAI"
+        sufixo = "" if i < len(MUNICIPIOS_ESTADUAL) else " II"
+        linhas.append(
+            rede_unidade_row(
+                co_entidade=f"3100{i:04d}",
+                no_entidade=f"{prefixo} {no_municipio.upper()}{sufixo}",
+                co_municipio=co_municipio,
+                no_municipio=no_municipio,
+                qt_mat_bas=float(1383 - i * 20),
+                crescimento_yoy_pct=17.1 if i % 3 else -2.5,
+                share_privado_pct=0.5803 if i % 5 else None,
+                rank_mat_municipio=15 + i,
+                of_creche=i % 2,
+                of_pre=1,
+                of_fund_ai=1,
+                of_fund_af=1,
+                of_med=i % 3 != 0,
+                of_prof=0,
+                of_esp=1,
+                is_oferta_desconhecida=False,
+                cnpj_raiz_mantenedora=RAIZ,
+            )
+        )
+    return linhas
+
+
 @pytest.fixture
 def cliente_municipal():
     repo = FakeRepository(rede_serie=_serie_municipal(), rede_unidades=_unidades())
@@ -726,3 +810,45 @@ def test_rede_com_serie_sem_linha_no_ano_mas_com_unidade_em_ano_anterior():
     assert "sem matrícula publicada" in html
     assert "3 sem matrícula publicada" in html
     assert ">0<" not in html
+
+
+# -- recorte estadual representativo (51 unidades — máximo real) -------------
+
+
+def test_estadual_representativa_51_unidades_lista_ranking_e_matriz():
+    """Fixture representativa: 1 `li` por unidade e 1 linha por unidade na matriz.
+
+    O máximo observado no dado real é 51 unidades em 46 municípios (SENAI,
+    `rede.md` A8); anos anteriores da série mantêm a série de MG.
+    """
+    serie = _serie_estadual()
+    serie[-1] = rede_serie_estadual_row(
+        nu_ano_censo=2025,
+        mat_rede=23217,
+        mat_rede_coberta=23217,
+        n_unid=51,
+        n_unid_com_mat=51,
+        n_mun=46,
+        n_mun_denominador_nulo=3,
+        qt_mat_privada_mg=731981.0,
+        cnpj_raiz_mantenedora=RAIZ,
+    )
+    repo = FakeRepository(
+        rede_serie=serie,
+        rede_unidades=_unidades_estaduais_representativas(),
+    )
+    with TestClient(create_app(settings=_settings(), repository=repo)) as cliente:
+        resposta = cliente.get(CAMINHO, params={"recorte": "estado"})
+
+    assert resposta.status_code == 200
+    assert _chamadas(repo) == ["get_rede_serie", "get_rede_unidades"]
+    html = resposta.text
+    assert html.count("<li>") == 51
+    assert '<ul class="ranking" id="unidades-rede">' in html
+    tbody = re.search(r'<tbody id="corpo-cobertura-rede">(.*?)</tbody>', html, re.S)
+    assert tbody is not None
+    assert tbody.group(1).count("<tr>") == 51
+    assert tbody.group(1).count('class="oferta" data-estado="') == 51 * 7
+    assert html.count('<div class="kpi">') == 4
+    assert "51 unidades em 46 municípios" in html
+    assert "style=" not in html
