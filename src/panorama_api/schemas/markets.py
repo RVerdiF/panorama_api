@@ -45,6 +45,25 @@ class MarketItem(BaseModel):
     n_escolas_ativas_com_baseline: float | None
     n_escolas_sairam: int | None
 
+    n_escolas_razao: int | None = Field(
+        description=(
+            "Escolas que entraram no Σmat/Σdoc; `null` nas etapas sem indicador "
+            "(prof/eja/esp). Nunca 0 implícito — é a contagem efetiva que o sigilo usa."
+        )
+    )
+    razao_alunos_docente_vinculo: float | None = Field(
+        description=(
+            "Σ matrícula / Σ docentes (razão por **vínculo**, não por pessoa). `null` "
+            "também quando suprimida por sigilo; ver `is_sigilo_agregado`. Nunca 0."
+        )
+    )
+    is_sigilo_agregado: bool | None = Field(
+        description=(
+            "TRUE = razão suprimida por `n_escolas_razao` abaixo do mínimo; FALSE = "
+            "etapa sem indicador ou valor publicado. `null` = não avaliado."
+        )
+    )
+
     cobertura: dict[str, int | float | None] = Field(
         description="Cobertura da linha: n_escolas_ativas, n_escolas_com_linha_matricula, "
         "n_escolas_mat_linha_missing, n_escolas_mat_valor_missing, n_escolas_mat_missing."
