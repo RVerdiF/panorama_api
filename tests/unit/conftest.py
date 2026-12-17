@@ -341,6 +341,67 @@ def mantenedora_row(**overrides: Any) -> dict[str, Any]:
     return row
 
 
+def rede_serie_municipal_row(**overrides: Any) -> dict[str, Any]:
+    """Linha agregada de `queries.rede_serie` no recorte municipal (V7-D R1/R2)."""
+    row: dict[str, Any] = {
+        "nu_ano_censo": 2025,
+        "mat_rede": 4984,
+        "n_unid": 7,
+        "n_unid_com_mat": 7,
+        "n_unid_missing": 0,
+        "qt_mat_privada": 172322.0,
+        "n_escolas_privadas": 819,
+    }
+    row.update(overrides)
+    return row
+
+
+def rede_serie_estadual_row(**overrides: Any) -> dict[str, Any]:
+    """Linha agregada de `queries.rede_serie` no recorte estadual (MG)."""
+    row: dict[str, Any] = {
+        "nu_ano_censo": 2025,
+        "mat_rede": 23217,
+        "mat_rede_coberta": 23217,
+        "n_unid": 42,
+        "n_unid_com_mat": 42,
+        "n_unid_missing": 0,
+        "n_mun": 31,
+        "qt_mat_privada_mg": 731981.0,
+        "n_mun_denominador_nulo": 3,
+        "municipio_maior_co_municipio": "3106200",
+        "municipio_maior_no_municipio": "Belo Horizonte",
+        "municipio_maior_mat_rede": 4984,
+    }
+    row.update(overrides)
+    return row
+
+
+def rede_unidade_row(**overrides: Any) -> dict[str, Any]:
+    """Linha de unidade da rede (`mart_escola_indicadores` ⟕ `mart_escola`)."""
+    row: dict[str, Any] = {
+        "co_entidade": "31005347",
+        "no_entidade": "ESCOLA SESI MARIZA ARAUJO",
+        "co_municipio": "3106200",
+        "no_municipio": "Belo Horizonte",
+        "qt_mat_bas": 1383,
+        "is_qt_mat_bas_missing": False,
+        "crescimento_yoy_pct": 17.10414902624894,
+        "share_privado_pct": 0.8025672868235049,
+        "is_abaixo_porte": False,
+        "rank_mat_municipio": 15,
+        "of_creche": 0,
+        "of_pre": 0,
+        "of_fund_ai": 1,
+        "of_fund_af": 1,
+        "of_med": 1,
+        "of_prof": 0,
+        "of_esp": 1,
+        "is_oferta_desconhecida": False,
+    }
+    row.update(overrides)
+    return row
+
+
 def municipio_row(**overrides: Any) -> dict[str, Any]:
     row = null_row(
         "dim_geografia",

@@ -20,6 +20,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
 from starlette.responses import HTMLResponse
 
 from panorama_api import __version__
@@ -71,6 +72,7 @@ from panorama_api.web.escola import (
     kpis_da_escola,
     rotulo_dependencia,
     rotulo_situacao,
+    svg_serie,
     texto_variacao,
 )
 from panorama_api.web.filters import (
@@ -83,6 +85,7 @@ from panorama_api.web.filters import (
     fmt_oferta,
 )
 from panorama_api.web.mercado import (
+    barra_share,
     contexto_escolas_mercado,
     contexto_visao_geral as contexto_mercado_visao_geral,
     itens_subnav,
@@ -1686,6 +1689,550 @@ def _ano_do_seletor(ano: int | None, anos: tuple[int, ...]) -> int:
             f"({', '.join(str(item) for item in anos)})"
         )
     return ano
+
+
+# -- Rede (`V7-D R2`): `GET /app/redes/mantenedora/{cnpj}` --------------------
+
+#: Caminho da tela da rede (o `modo` fica no path: só `mantenedora`).
+CAMINHO_REDES = f"{PREFIXO_WEB}/redes/mantenedora"
+#: Recortes aceitos na tela da rede (`rede.md` §1.2).
+RECORTES_REDE = ("municipio", "estado")
+#: 7 colunas da matriz de oferta (`tabela--matriz` do protótipo), na ordem do
+#: protótipo: (campo de `RedeUnidadeItem`, cabeçalho do `th`, `title` do `th`).
+COLUNAS_OFERTA_REDE: tuple[tuple[str, str, str], ...] = (
+    ("of_creche", "Crc", "Creche"),
+    ("of_pre", "Pré", "Pré-escola"),
+    ("of_fund_ai", "EF I", "Ensino fundamental I"),
+    ("of_fund_af", "EF II", "Ensino fundamental II"),
+    ("of_med", "EM", "Ensino médio"),
+    ("of_prof", "Prof.", "Educação profissional"),
+    ("of_esp", "Esp.", "Educação especial"),
+)
+
+
+def _cnpj_formatado(cnpj_raiz: str) -> str:
+    """CNPJ raiz exibido como `XX.XXX.XXX` (`03773834` → `03.773.834`)."""
+    return f"{cnpj_raiz[0:2]}.{cnpj_raiz[2:5]}.{cnpj_raiz[5:8]}"
+
+
+def _inteiro_ou_none(valor: float | int | None) -> int | float | None:
+    """Número da ilha JSON: inteiro quando integral (nunca ``4984.0``)."""
+    if valor is None:
+        return None
+    if isinstance(valor, float) and valor.is_integer():
+        return int(valor)
+    return valor
+
+
+def _estado_oferta(valor: Any, desconhecida: Any) -> dict[str, str]:
+    """Célula tri-estado da matriz: `sim`/`nao`/`desconhecido` (nunca `nao` por NULL)."""
+    if desconhecida is True or valor is None:
+        return {"estado": "desconhecido", "texto": "Desconhecido"}
+    if valor:
+        return {"estado": "sim", "texto": "Sim"}
+    return {"estado": "nao", "texto": "Não"}
+
+
+def _kpis_rede(
+    *,
+    municipal: bool,
+    ano_ref: int,
+    nome_municipio: str | None,
+    ref: Any,
+    prev: Any,
+    unidades: list[Any],
+) -> list[dict[str, str]]:
+    """Os 4 KPIs de `rede.md` §4 (municipal × estadual; ausência nunca vira 0)."""
+    if ref is None:
+        rotulos = (
+            f"Matrícula agregada {ano_ref}",
+            "Participação no município" if municipal else "Participação em MG",
+            "Variação anual",
+            "Melhor posição" if municipal else "Municípios com presença",
+        )
+        return [
+            {
+                "rotulo": rotulo,
+                "valor": fmt_contagem(None),
+                "classe": "",
+                "nota": f"nenhuma unidade ativa em {ano_ref}",
+            }
+            for rotulo in rotulos
+        ]
+
+    nota1 = (
+        f"{fmt_contagem(ref.n_unid)} unidades somadas"
+        if municipal
+        else f"{fmt_contagem(ref.n_unid)} unidades em {fmt_contagem(ref.n_mun)} municípios"
+    )
+    if ref.n_unid_missing > 0:
+        nota1 += f" · {fmt_contagem(ref.n_unid_missing)} sem matrícula publicada"
+    elif ref.mat_rede is None:
+        nota1 += " · sem matrícula publicada"
+    kpi1 = {
+        "rotulo": f"Matrícula agregada {ano_ref}",
+        "valor": fmt_contagem(ref.mat_rede),
+        "classe": "",
+        "nota": nota1,
+    }
+
+    share = ref.share_privado_pct
+    if municipal:
+        nota2 = f"da matrícula privada de {nome_municipio}"
+    else:
+        nota2 = "da matrícula privada de MG"
+        if ref.n_mun_denominador_nulo > 0:
+            nota2 += (
+                f" · {fmt_contagem(ref.n_mun_denominador_nulo)} municípios sem "
+                "total privado publicado ficam fora"
+            )
+    kpi2 = {
+        "rotulo": "Participação no município" if municipal else "Participação em MG",
+        "valor": f"{fmt_nulo(share)}%" if share is not None else fmt_contagem(None),
+        "classe": "",
+        "nota": nota2,
+    }
+
+    variacao = ref.variacao_pct
+    nota3 = f"vs. {ano_ref - 1}" if prev is not None else "sem ano anterior"
+    if prev is not None and prev.n_unid != ref.n_unid:
+        nota3 += f" · {fmt_contagem(prev.n_unid)} → {fmt_contagem(ref.n_unid)} unidades"
+    kpi3 = {
+        "rotulo": "Variação anual",
+        "valor": texto_variacao(variacao),
+        "classe": (
+            "" if variacao is None else ("var-pos" if variacao >= 0 else "var-neg")
+        ),
+        "nota": nota3,
+    }
+
+    if municipal:
+        candidatos = [
+            unidade
+            for unidade in unidades
+            if unidade.qt_mat_bas is not None and unidade.rank_mat_municipio is not None
+        ]
+        melhor = (
+            min(candidatos, key=lambda unidade: unidade.rank_mat_municipio)
+            if candidatos
+            else None
+        )
+        if melhor is None:
+            kpi4 = {
+                "rotulo": "Melhor posição",
+                "valor": fmt_contagem(None),
+                "classe": "",
+                "nota": "sem unidade com posição publicada",
+            }
+        else:
+            nome = melhor.no_entidade or melhor.co_entidade
+            total = ref.n_escolas_privadas
+            nota4 = (
+                f"{nome} · de {fmt_contagem(total)} escolas privadas"
+                if total is not None
+                else nome
+            )
+            kpi4 = {
+                "rotulo": "Melhor posição",
+                "valor": f"{fmt_contagem(melhor.rank_mat_municipio)}.º",
+                "classe": "",
+                "nota": nota4,
+            }
+    else:
+        maior = ref.municipio_maior
+        if maior is None:
+            nota4 = "sem município de maior matrícula"
+        else:
+            municipio_maior = maior.no_municipio or maior.co_municipio
+            mat_maior = (
+                f"{fmt_contagem(maior.mat_rede)} matrículas"
+                if maior.mat_rede is not None
+                else "sem matrícula publicada"
+            )
+            nota4 = f"maior: {municipio_maior} ({mat_maior})"
+        kpi4 = {
+            "rotulo": "Municípios com presença",
+            "valor": fmt_contagem(ref.n_mun),
+            "classe": "",
+            "nota": nota4,
+        }
+
+    return [kpi1, kpi2, kpi3, kpi4]
+
+
+def _serie_rede(
+    *,
+    serie: list[Any],
+    anos: tuple[int, ...],
+    municipal: bool,
+    n_unidades: int,
+    n_municipios: int,
+) -> dict[str, Any]:
+    """Série anual da rede para `section#serie`: ilha JSON, SVG e tabela compacta.
+
+    Um ano de `APP_ANOS_DISPONIVEIS` sem linha na série sai como ``null`` na
+    ilha e "sem unidade ativa" na tabela — nunca ``0``. O primeiro ano da série
+    não tem variação: "primeiro ano da série".
+    """
+    por_ano = {item.nu_ano_censo: item for item in serie}
+    primeiro = min(por_ano) if por_ano else None
+    pontos: list[dict[str, Any]] = []
+    linhas: list[dict[str, Any]] = []
+    for ano in anos:
+        item = por_ano.get(ano)
+        mat = item.mat_rede if item is not None else None
+        pontos.append({"ano": ano, "valor": _inteiro_ou_none(mat)})
+        if item is None:
+            linhas.append({"ano": ano, "ausente": True})
+            continue
+        if item.variacao_pct is not None:
+            var_texto = texto_variacao(item.variacao_pct)
+            var_classe = "var-pos" if item.variacao_pct >= 0 else "var-neg"
+        elif ano == primeiro:
+            var_texto, var_classe = "primeiro ano da série", ""
+        elif (ano - 1) not in por_ano:
+            var_texto, var_classe = "sem ano anterior", ""
+        else:
+            var_texto, var_classe = fmt_contagem(None), ""
+        share = item.share_privado_pct
+        linhas.append(
+            {
+                "ano": ano,
+                "ausente": False,
+                "mat_ausente": mat is None,
+                "mat_texto": fmt_contagem(mat),
+                "var_texto": var_texto,
+                "var_classe": var_classe,
+                "share_ausente": share is None,
+                "share_texto": (
+                    f"{fmt_nulo(share)}%" if share is not None else fmt_contagem(None)
+                ),
+            }
+        )
+
+    ilha = Markup(
+        json.dumps(
+            {
+                "anos": [ponto["ano"] for ponto in pontos],
+                "valores": [ponto["valor"] for ponto in pontos],
+            },
+            separators=(",", ":"),
+        )
+    )
+    if n_unidades > 0:
+        alvo = (
+            f"{fmt_contagem(n_unidades)} unidades"
+            if municipal
+            else f"{fmt_contagem(n_unidades)} unidades em {fmt_contagem(n_municipios)} municípios"
+        )
+        nota = (
+            f"Soma das {alvo} em educação básica. Passe o cursor sobre a linha "
+            "para ler cada ano; a tabela abaixo repete os mesmos números."
+        )
+        legenda = (
+            f"matrícula agregada das {fmt_contagem(n_unidades)} unidades"
+            if municipal
+            else f"matrícula agregada das {fmt_contagem(n_unidades)} unidades em MG"
+        )
+    else:
+        nota = (
+            "Soma das unidades em educação básica. Passe o cursor sobre a linha "
+            "para ler cada ano; a tabela abaixo repete os mesmos números."
+        )
+        legenda = "matrícula agregada da rede"
+    return {
+        "ilha": ilha,
+        "svg": svg_serie(pontos),
+        "linhas": linhas,
+        "nota": nota,
+        "legenda": legenda,
+        "coluna_share": "Share no município" if municipal else "Share em MG",
+    }
+
+
+def _unidades_rede(
+    *,
+    unidades: list[Any],
+    cnpj_raiz: str,
+    municipal: bool,
+) -> list[dict[str, Any]]:
+    """Ranking `ul.ranking` (ordem do SQL: `qt_mat_bas` desc, NULLS LAST)."""
+    maior = max(
+        (unidade.qt_mat_bas for unidade in unidades if unidade.qt_mat_bas is not None),
+        default=None,
+    )
+    linhas: list[dict[str, Any]] = []
+    for unidade in unidades:
+        mat = unidade.qt_mat_bas
+        if mat is None:
+            yoy_texto = None
+        elif unidade.crescimento_yoy_pct is None:
+            yoy_texto = "sem ano anterior"
+        else:
+            yoy_texto = f"{texto_variacao(unidade.crescimento_yoy_pct)} no ano"
+        barra = (
+            barra_share(mat / maior * 100)
+            if mat is not None and maior
+            else None
+        )
+        municipio_link = None
+        if not municipal and unidade.co_municipio:
+            municipio_link = (
+                f"{CAMINHO_REDES}/{cnpj_raiz}?recorte=municipio"
+                f"&municipio={unidade.co_municipio}"
+            )
+        linhas.append(
+            {
+                "pos": unidade.rank_mat_municipio if mat is not None else None,
+                "co_entidade": unidade.co_entidade,
+                "nome": unidade.no_entidade or unidade.co_entidade,
+                "mat": mat,
+                "yoy_texto": yoy_texto,
+                "barra": barra,
+                "share": unidade.share_privado_pct,
+                "municipio_link": municipio_link,
+                "no_municipio": unidade.no_municipio or unidade.co_municipio,
+            }
+        )
+    return linhas
+
+
+def _cobertura_rede(unidades: list[Any]) -> list[dict[str, Any]]:
+    """Linhas da matriz `#cobertura`: uma por unidade × 7 etapas tri-estado."""
+    linhas: list[dict[str, Any]] = []
+    for unidade in unidades:
+        celulas = [
+            _estado_oferta(getattr(unidade, campo), unidade.is_oferta_desconhecida)
+            for campo, _rotulo, _titulo in COLUNAS_OFERTA_REDE
+        ]
+        linhas.append(
+            {"nome": unidade.no_entidade or unidade.co_entidade, "celulas": celulas}
+        )
+    return linhas
+
+
+@router.get(
+    "/redes/mantenedora/{cnpj}",
+    response_class=HTMLResponse,
+    name="web_rede",
+    summary="Tela da rede (mantenedora por CNPJ raiz) em município ou estado",
+)
+def rede(
+    cnpj: str,
+    request: Request,
+    recorte: str | None = None,
+    municipio: str | None = None,
+    ano: str | None = None,
+) -> Response:
+    """Tela da rede (`V7-D R2`) — `/app/redes/mantenedora/{cnpj}` (`rede.md` §1.2).
+
+    Tabela de casos, toda validação **antes** de qualquer consulta:
+
+    * `modo` ≠ `mantenedora` (ex.: `/app/redes/grupo/x`, `/app/redes/`) não casa
+      esta rota → 404 de endereço do app (`pagina_inexistente`), 0 consultas;
+    * `cnpj` fora de `^\\d{8}$` → 422 `PARAMETRO_INVALIDO`, 0 consultas;
+    * `?ano=` não é suportado (a tela mostra o maior ano de
+      `APP_ANOS_DISPONIVEIS`) → 422;
+    * `recorte` ∉ `{municipio, estado}` → 422; `recorte=municipio` sem
+      `municipio` ou com código fora de `^31\\d{5}$` → 422; `recorte=estado`
+      **com** `municipio` → 422 (contradição, não é ignorada em silêncio);
+    * `municipio` sem `recorte` equivale a `recorte=municipio`;
+    * nem `recorte` nem `municipio` → **307** para `?recorte=estado`;
+    * rede sem série (nenhuma escola privada ativa MG com a raiz em ano algum)
+      → 404 `NAO_ENCONTRADO` (1 consulta, `get_rede_serie`);
+    * municipal sem unidade no município em ano algum → 404
+      `NAO_ENCONTRADO` com o link incondicional `?recorte=estado` (1 consulta,
+      não verificado: verificar custaria +1 consulta);
+    * rede com série mas sem unidade no ano de referência → 200 com estado
+      vazio em KPIs, ranking e matriz (2 consultas).
+
+    Em todo 200 são **2 consultas** (`get_rede_serie` + `get_rede_unidades`),
+    exatamente as do `services.mantenedoras.resumo`; a tela não chama
+    `get_mantenedora`, `get_mantenedora_share`, `get_market` nem
+    `get_market_share`.
+    """
+    if ano is not None:
+        raise invalid(
+            "a tela da rede mostra o ano mais recente do contrato; o parâmetro "
+            "ano não é suportado aqui — remova-o da URL",
+            loc=("query", "ano"),
+        )
+    raiz = validation.cnpj_raiz(cnpj)
+    recorte_ref = (recorte or "").strip()
+    municipio_ref = (municipio or "").strip()
+    if not recorte_ref and not municipio_ref:
+        return RedirectResponse(
+            url=f"{CAMINHO_REDES}/{raiz}?recorte=estado", status_code=307
+        )
+    if not recorte_ref:
+        recorte_ref = "municipio"
+    if recorte_ref not in RECORTES_REDE:
+        raise invalid(
+            f"recorte {recorte_ref!r} não pertence a {{municipio,estado}}",
+            loc=("query", "recorte"),
+        )
+    co_municipio: str | None
+    if recorte_ref == "estado":
+        if municipio_ref:
+            raise invalid(
+                "recorte=estado não aceita o parâmetro municipio — combinação "
+                "contraditória entre o recorte e o município",
+                loc=("query", "municipio"),
+            )
+        co_municipio = None
+    else:
+        if not municipio_ref:
+            raise invalid(
+                "recorte=municipio exige o parâmetro municipio (código IBGE de MG)",
+                loc=("query", "municipio"),
+            )
+        try:
+            co_municipio = validation.co_municipio(municipio_ref, loc="query")
+        except ProblemError as erro:
+            raise invalid(erro.detail, loc=("query", "municipio")) from erro
+
+    try:
+        resposta = dados.rede(request, cnpj_raiz=raiz, co_municipio=co_municipio)
+    except ProblemError as erro:
+        if erro.code is ErrorCode.NAO_ENCONTRADO and co_municipio is not None:
+            # O link para o estadual é incondicional (não verificado: checar
+            # custaria +1 consulta); se a rede também não existir em MG, o
+            # destino responde o 404 de rede.
+            return pagina_erro(
+                request,
+                erro,
+                acao={
+                    "href": f"{CAMINHO_REDES}/{raiz}?recorte=estado",
+                    "rotulo": "Ver a rede em MG",
+                },
+            )
+        raise
+
+    data = resposta.data
+    municipal = co_municipio is not None
+    ano_ref = data.ano_referencia
+    rotulo_rede = f"Rede CNPJ {_cnpj_formatado(raiz)}"
+    nome_municipio = _nome_municipio(co_municipio) if co_municipio is not None else None
+    titulo = f"{rotulo_rede} em {nome_municipio if municipal else 'MG'}"
+    unidades = list(data.unidades)
+    n_unidades = len(unidades)
+    n_municipios = len({u.co_municipio for u in unidades if u.co_municipio})
+    por_ano = {item.nu_ano_censo: item for item in data.serie}
+    ref = por_ano.get(ano_ref)
+    prev = por_ano.get(ano_ref - 1)
+
+    if municipal:
+        tela_sub = (
+            f"{fmt_contagem(n_unidades)} unidades em {nome_municipio}, lidas em "
+            "conjunto: matrícula somada, participação no mercado privado e o que "
+            "cada unidade oferta por etapa. A mantenedora é identificada pelo "
+            "CNPJ raiz; o Censo não publica a razão social."
+        )
+        migalhas = [
+            {"rotulo": "Municípios", "href": f"{PREFIXO_WEB}/mercados/"},
+            {
+                "rotulo": nome_municipio,
+                "href": f"{PREFIXO_WEB}/mercados/{co_municipio}",
+            },
+            {"rotulo": rotulo_rede, "href": None},
+        ]
+        subnav_itens = [
+            {"rotulo": "Visão geral", "href": "#serie", "ativo": True, "classe": ""},
+            {
+                "rotulo": "Cobertura de etapas",
+                "href": "#cobertura",
+                "ativo": False,
+                "classe": "",
+            },
+            {
+                "rotulo": f"Mercado de {nome_municipio} →",
+                "href": f"{PREFIXO_WEB}/mercados/{co_municipio}",
+                "ativo": False,
+                "classe": "subnav__saida",
+            },
+            {
+                "rotulo": "A rede em MG →",
+                "href": "?recorte=estado",
+                "ativo": False,
+                "classe": "subnav__saida",
+            },
+        ]
+        universo = f"{fmt_contagem(n_unidades)} unidades · {nome_municipio}"
+        definicao_share = (
+            "= soma da matrícula das unidades dividida pela matrícula privada do "
+            "município no ano. É participação, não índice de concentração."
+        )
+    else:
+        tela_sub = (
+            f"{fmt_contagem(n_unidades)} unidades em {fmt_contagem(n_municipios)} "
+            "municípios de MG, lidas em conjunto: matrícula somada, participação "
+            "no mercado privado e o que cada unidade oferta por etapa. A "
+            "mantenedora é identificada pelo CNPJ raiz; o Censo não publica a "
+            "razão social."
+        )
+        migalhas = [
+            {"rotulo": "Redes", "href": None},
+            {"rotulo": rotulo_rede, "href": None},
+        ]
+        subnav_itens = [
+            {"rotulo": "Visão geral", "href": "#serie", "ativo": True, "classe": ""},
+            {
+                "rotulo": "Cobertura de etapas",
+                "href": "#cobertura",
+                "ativo": False,
+                "classe": "",
+            },
+        ]
+        universo = (
+            f"{fmt_contagem(n_unidades)} unidades · "
+            f"{fmt_contagem(n_municipios)} municípios de MG"
+        )
+        definicao_share = (
+            "= soma da matrícula das unidades dividida pela matrícula privada de "
+            "MG nos municípios com total privado publicado. É participação, não "
+            "índice de concentração."
+        )
+        denominador_nulo = (
+            getattr(ref, "n_mun_denominador_nulo", 0) if ref is not None else 0
+        )
+        if denominador_nulo > 0:
+            definicao_share += (
+                f" {fmt_contagem(denominador_nulo)} municípios sem total privado "
+                "publicado no ano ficam fora do numerador e do denominador."
+            )
+
+    contexto: dict[str, Any] = {
+        **contexto_base(request),
+        "titulo": titulo,
+        "tela_sub": tela_sub,
+        "migalhas": migalhas,
+        "subnav_itens": subnav_itens,
+        "kpis": _kpis_rede(
+            municipal=municipal,
+            ano_ref=ano_ref,
+            nome_municipio=nome_municipio,
+            ref=ref,
+            prev=prev,
+            unidades=unidades,
+        ),
+        "serie": _serie_rede(
+            serie=list(data.serie),
+            anos=_settings(request).anos_disponiveis,
+            municipal=municipal,
+            n_unidades=n_unidades,
+            n_municipios=n_municipios,
+        ),
+        "unidades": _unidades_rede(
+            unidades=unidades, cnpj_raiz=raiz, municipal=municipal
+        ),
+        "cobertura": _cobertura_rede(unidades),
+        "colunas_oferta": COLUNAS_OFERTA_REDE,
+        "ano": ano_ref,
+        "municipal": municipal,
+        "definicao_share": definicao_share,
+        "meta_universo": universo,
+    }
+    return templates().TemplateResponse(request, "rede.html", contexto)
 
 
 @router.get(
