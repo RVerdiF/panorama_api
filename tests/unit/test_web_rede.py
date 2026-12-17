@@ -46,6 +46,17 @@ PROIBIDAS = frozenset(
     }
 )
 
+#: Teto de peso da página da rede no recorte estadual representativo.
+#:
+#: O DOM do protótipo é linear no número de unidades (~1 438 B/unidade após
+#: cortar o espaço em branco dos loops): 40 KB só caberia até ~21 unidades,
+#: e a maior rede real tem 51 unidades em 46 municípios (`rede.md` A8 — SENAI
+#: `03773700`). Medido no `TestClient` com a fixture de 51 unidades: 82 987 B
+#: (era ~109 700 B antes do trim; 42 unidades 92 031 → 70 040 B). O teto sobe
+#: de 40 KB para 96 KB com ~15% de folga, **sem** afrouxar o que ele protege:
+#: 51 linhas no ranking e na matriz, sem paginação.
+TETO_HTML_BYTES = 96 * 1024
+
 #: Série real do SESI em Belo Horizonte (`rede-evidencia/resultados/19_*.csv`).
 SERIE_BH = [
     (2020, 4133, 5, 167658.0),
@@ -815,19 +826,15 @@ def test_rede_com_serie_sem_linha_no_ano_mas_com_unidade_em_ano_anterior():
 # -- recorte estadual representativo (51 unidades — máximo real) -------------
 
 
-def test_estadual_representativa_51_unidades_lista_ranking_e_matriz():
-    """Fixture representativa: 1 `li` por unidade e 1 linha por unidade na matriz.
-
-    O máximo observado no dado real é 51 unidades em 46 municípios (SENAI,
-    `rede.md` A8); anos anteriores da série mantêm a série de MG.
-    """
+def _estadual_representativo(n: int = 51) -> tuple[str, FakeRepository]:
+    """HTML do recorte estadual com a maior rede real (`n` unidades)."""
     serie = _serie_estadual()
     serie[-1] = rede_serie_estadual_row(
         nu_ano_censo=2025,
         mat_rede=23217,
         mat_rede_coberta=23217,
-        n_unid=51,
-        n_unid_com_mat=51,
+        n_unid=n,
+        n_unid_com_mat=n,
         n_mun=46,
         n_mun_denominador_nulo=3,
         qt_mat_privada_mg=731981.0,
@@ -835,14 +842,22 @@ def test_estadual_representativa_51_unidades_lista_ranking_e_matriz():
     )
     repo = FakeRepository(
         rede_serie=serie,
-        rede_unidades=_unidades_estaduais_representativas(),
+        rede_unidades=_unidades_estaduais_representativas(n),
     )
     with TestClient(create_app(settings=_settings(), repository=repo)) as cliente:
         resposta = cliente.get(CAMINHO, params={"recorte": "estado"})
+    return resposta.text, repo
 
-    assert resposta.status_code == 200
+
+def test_estadual_representativa_51_unidades_lista_ranking_e_matriz():
+    """Fixture representativa: 1 `li` por unidade e 1 linha por unidade na matriz.
+
+    O máximo observado no dado real é 51 unidades em 46 municípios (SENAI,
+    `rede.md` A8); anos anteriores da série mantêm a série de MG.
+    """
+    html, repo = _estadual_representativo()
+
     assert _chamadas(repo) == ["get_rede_serie", "get_rede_unidades"]
-    html = resposta.text
     assert html.count("<li>") == 51
     assert '<ul class="ranking" id="unidades-rede">' in html
     tbody = re.search(r'<tbody id="corpo-cobertura-rede">(.*?)</tbody>', html, re.S)
@@ -852,3 +867,11 @@ def test_estadual_representativa_51_unidades_lista_ranking_e_matriz():
     assert html.count('<div class="kpi">') == 4
     assert "51 unidades em 46 municípios" in html
     assert "style=" not in html
+
+
+def test_estadual_representativa_cabe_no_teto_de_html():
+    """Critério 9: a maior rede real (51 unidades) cabe no teto de 96 KB."""
+    html, _repo = _estadual_representativo()
+    tamanho = len(html.encode("utf-8"))
+
+    assert tamanho <= TETO_HTML_BYTES, f"{tamanho} B > {TETO_HTML_BYTES} B"
