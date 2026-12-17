@@ -5,8 +5,9 @@
 
    `pagina_atual` marca a TELA-índice da seção (`aria-current="page"`); `area`
    marca a área dona de uma tela-filha (ficha → `"escolas"`, mercado →
-   `"municipios"`) com `aria-current="true"`, marcação mais fraca de
-   propósito. `inicio` e as páginas de erro não passam nenhum dos dois. #}
+   `"municipios"`, tela da rede → `"redes"`) com `aria-current="true"`,
+   marcação mais fraca de propósito. `inicio` e as páginas de erro não passam
+   nenhum dos dois. #}
 <header class="topo">
   <a class="marca" href="{{ href_inicio }}">
     <span class="marca__sinal" aria-hidden="true">PE</span>
@@ -18,7 +19,7 @@
   <nav class="menu" aria-label="Navegação principal">
     <a href="{{ href_busca }}"{% if pagina_atual == "escolas" %} aria-current="page"{% elif area_atual == "escolas" %} aria-current="true"{% endif %}>Escolas</a>
     <a href="{{ href_mercados }}"{% if pagina_atual == "municipios" %} aria-current="page"{% elif area_atual == "municipios" %} aria-current="true"{% endif %}>Municípios</a>
-    <span aria-disabled="true">Redes</span>
+    <a href="{{ href_redes }}"{% if pagina_atual == "redes" %} aria-current="page"{% elif area_atual == "redes" %} aria-current="true"{% endif %}>Redes</a>
     <a href="{{ href_metodologia }}"{% if pagina_atual == "metodologia" %} aria-current="page"{% endif %}>Metodologia</a>
   </nav>
   <span class="selo-data"><span class="selo-data__ponto" aria-hidden="true"></span>Censo Escolar · INEP</span>

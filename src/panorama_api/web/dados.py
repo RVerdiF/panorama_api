@@ -44,6 +44,7 @@ from panorama_api.services import indice as service_indice
 from panorama_api.services import mantenedoras as service_mantenedoras
 from panorama_api.services import recorte as service_recorte
 from panorama_api.services.indice import IndiceMunicipios
+from panorama_api.services.mantenedoras import IndiceRedes
 from panorama_api.services.meta import AnosResolvidos, anos_do_env
 from panorama_api.services.recorte import LinhaRecorte, RecorteEscolas
 from panorama_api.services.schools import DESCRICAO_COMPETIDORES
@@ -449,6 +450,35 @@ def indice_municipios(request: Request, *, ano: int) -> IndiceMunicipios:
     )
 
 
+def redes_indice(
+    request: Request,
+    *,
+    ano: int,
+    co_municipio: str | None = None,
+) -> IndiceRedes:
+    """Índice de redes com mais de uma unidade (`V7-D R3`, consulta `09`).
+
+    Repasse fino ao caso de uso: `co_municipio` (`^31\\d{5}$`, quando
+    presente) recorta as redes com mais de uma unidade naquele município; sem
+    ele a lista é a estadual. `ano` é o do contrato (`APP_ANOS_DISPONIVEIS`),
+    validado também no serviço (fora da lista → 404 `ANO_FORA_DO_CONTRATO`).
+    """
+    municipio = (
+        validation.co_municipio(co_municipio, loc="query")
+        if co_municipio is not None
+        else None
+    )
+    ano_ref = validation.ano(ano, required=True)
+
+    repository, settings = fonte(request)
+    return service_mantenedoras.indice_redes(
+        repository,
+        settings,
+        ano=ano_ref,
+        co_municipio=municipio,
+    )
+
+
 __all__ = [
     "CAPACIDADE_CACHE_RECORTE",
     "DESCRICAO_COMPETIDORES",
@@ -473,5 +503,6 @@ __all__ = [
     "localizacao_escola",
     "mercado",
     "rede",
+    "redes_indice",
     "share_mercado",
 ]

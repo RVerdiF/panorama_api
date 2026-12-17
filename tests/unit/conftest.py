@@ -587,6 +587,7 @@ class FakeRepository:
         razao_educacao: list[dict[str, Any]] | None = None,
         rede_serie: list[dict[str, Any]] | None = None,
         rede_unidades: list[dict[str, Any]] | None = None,
+        redes_indice: list[dict[str, Any]] | None = None,
     ) -> None:
         self.schema = schema if schema is not None else full_schema()
         self.schools = schools or []
@@ -616,6 +617,9 @@ class FakeRepository:
         self.rede_serie = rede_serie or []
         #: Linhas de unidades da rede (`queries.rede_unidades`, V7-D R1).
         self.rede_unidades = rede_unidades or []
+        #: Linhas de `mart_market_share` das mantenedoras (grão rede ×
+        #: município) para o índice de redes (`queries.redes_indice`, V7-D R3).
+        self.redes_indice = redes_indice or []
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.errors: dict[str, Exception] = {}
 
@@ -918,6 +922,56 @@ class FakeRepository:
         com_valor.sort(key=lambda row: row["co_entidade"])
         com_valor.sort(key=lambda row: row["qt_mat_bas"], reverse=True)
         sem_valor.sort(key=lambda row: row["co_entidade"])
+        return com_valor + sem_valor
+
+    def get_redes_indice(self, **kwargs: Any) -> list[dict[str, Any]]:
+        """Espelha `queries.redes_indice`: agrega por raiz com `HAVING > 1`.
+
+        As linhas do fake têm o grão de `mart_market_share` (rede ×
+        município): `id_entidade`, `co_municipio`, `n_unidades`,
+        `mat_entidade` (+ `nu_ano_censo`/`etapa`/`entidade_tipo` opcionais).
+        Filtra ano, `etapa='bas'`, `entidade_tipo='mantenedora'` e o
+        `co_municipio` opcional **antes** de agrupar; depois aplica
+        `HAVING SUM(n_unidades) > 1` e ordena
+        `(mat_rede IS NULL), mat_rede DESC, id_entidade ASC`.
+        """
+        self._record("get_redes_indice", kwargs)
+        rows = [
+            row
+            for row in self.redes_indice
+            if row.get("nu_ano_censo", kwargs["ano"]) == kwargs["ano"]
+            and row.get("etapa", "bas") == "bas"
+            and row.get("entidade_tipo", "mantenedora") == "mantenedora"
+        ]
+        if kwargs.get("co_municipio") is not None:
+            rows = [row for row in rows if row.get("co_municipio") == kwargs["co_municipio"]]
+        agregadas: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            chave = row["id_entidade"]
+            atual = agregadas.setdefault(
+                chave,
+                {"id_entidade": chave, "n_unid": 0, "municipios": set(), "mat_rede": None},
+            )
+            atual["n_unid"] += row.get("n_unidades") or 0
+            if row.get("co_municipio") is not None:
+                atual["municipios"].add(row["co_municipio"])
+            if row.get("mat_entidade") is not None:
+                atual["mat_rede"] = (atual["mat_rede"] or 0) + row["mat_entidade"]
+        linhas = [
+            {
+                "id_entidade": item["id_entidade"],
+                "n_unid": item["n_unid"],
+                "n_mun": len(item["municipios"]),
+                "mat_rede": item["mat_rede"],
+            }
+            for item in agregadas.values()
+            if item["n_unid"] > 1
+        ]
+        com_valor = [row for row in linhas if row["mat_rede"] is not None]
+        sem_valor = [row for row in linhas if row["mat_rede"] is None]
+        com_valor.sort(key=lambda row: row["id_entidade"])
+        com_valor.sort(key=lambda row: row["mat_rede"], reverse=True)
+        sem_valor.sort(key=lambda row: row["id_entidade"])
         return com_valor + sem_valor
 
     def get_meta_publicacao(self) -> dict[str, Any] | None:

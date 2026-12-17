@@ -14,6 +14,7 @@ share/variação calculados com as regras 3.3 de `rede.md` (macros
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
 from panorama_api.config import Settings
@@ -361,3 +362,67 @@ def resumo(
         unidades=unidades,
     )
     return RedeResumoResponse(data=data, meta=meta)
+
+
+# -- Índice de redes (`V7-D R3`): `GET /app/redes/` ---------------------------
+
+
+@dataclass(frozen=True)
+class RedeIndiceLinha:
+    """Uma rede do índice: grão `id_entidade × ano`, com mais de uma unidade."""
+
+    id_entidade: str
+    n_unid: int | None
+    n_mun: int | None
+    mat_rede: float | int | None
+
+
+@dataclass(frozen=True)
+class IndiceRedes:
+    """Índice de redes do ano (ordem do SQL: `mat_rede DESC NULLS LAST`)."""
+
+    ano: int
+    co_municipio: str | None
+    linhas: list[RedeIndiceLinha]
+
+
+def indice_redes(
+    repository: ServingRepository,
+    settings: Settings,
+    *,
+    ano: int | None = None,
+    co_municipio: str | None = None,
+) -> IndiceRedes:
+    """Índice de redes com mais de uma unidade no ano: **1 consulta**.
+
+    - `ano` ausente → maior ano de `APP_ANOS_DISPONIVEIS` (`settings`); fora
+      dessa lista → 404 `ANO_FORA_DO_CONTRATO`, como nas demais rotas;
+    - `co_municipio` é opcional: `None` é o recorte estadual; o código IBGE
+      recorta as redes com mais de uma unidade **naquele município** (mesma
+      consulta, mesmo custo);
+    - sem cálculo no front: a ordem (`mat_rede DESC NULLS LAST,
+      id_entidade ASC`) e o `HAVING SUM(n_unidades) > 1` já vêm do SQL; a
+      contagem do recorte é o `len` das linhas.
+    """
+    anos = settings.anos_disponiveis
+    if ano is None:
+        ano_ref = max(anos)
+    elif ano in anos:
+        ano_ref = ano
+    else:
+        raise ano_fora_do_contrato(
+            f"ano {ano} fora dos anos disponíveis "
+            f"({', '.join(str(item) for item in anos)})"
+        )
+
+    rows = repository.get_redes_indice(ano=ano_ref, co_municipio=co_municipio)
+    linhas = [
+        RedeIndiceLinha(
+            id_entidade=row["id_entidade"],
+            n_unid=row.get("n_unid"),
+            n_mun=row.get("n_mun"),
+            mat_rede=row.get("mat_rede"),
+        )
+        for row in rows
+    ]
+    return IndiceRedes(ano=ano_ref, co_municipio=co_municipio, linhas=linhas)

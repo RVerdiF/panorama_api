@@ -4,7 +4,7 @@ no DOM do protótipo (card V3-S0).
 Cobre, sobre o HTML renderizado de verdade (``TestClient`` + repositório fake,
 nenhuma rede/BigQuery):
 
-* a navbar de nível 1 (Escolas · Municípios · Redes inerte · Metodologia)
+* a navbar de nível 1 (Escolas · Municípios · Redes · Metodologia)
   existe **uma vez** em todas as telas — inclusive nas páginas de erro — e na
   ordem da spec, com o logo levando para a landing `/`;
 * Metodologia é link simples (sem ``<details>``/``<summary>``, sem
@@ -41,6 +41,8 @@ from tests.unit.conftest import (
     indicator_row,
     market_row,
     municipio_row,
+    rede_serie_estadual_row,
+    rede_unidade_row,
     school_row,
     share_row,
 )
@@ -52,6 +54,8 @@ METODOLOGIA = f"{PREFIXO_WEB}/metodologia"
 MUNICIPIO = "3106200"
 MERCADO = f"{PREFIXO_WEB}/mercados/{MUNICIPIO}"
 INDICE = f"{PREFIXO_WEB}/mercados/"
+REDES = f"{PREFIXO_WEB}/redes/"
+REDE_ESTADUAL = f"{PREFIXO_WEB}/redes/mantenedora/03773834?recorte=estado"
 ESCOLA = f"{PREFIXO_WEB}/escolas/31000001"
 
 #: Fragmentos do painel do submenu: cada href da navbar tem de casar com um `id`
@@ -90,6 +94,8 @@ def navegacao_repo() -> FakeRepository:
         competidores=[competidor_row(nu_ano_censo=2025)],
         markets=[market_row(nu_ano_censo=ano, etapa="bas") for ano in ANOS],
         share=[share_row(nu_ano_censo=ano) for ano in ANOS],
+        rede_serie=[rede_serie_estadual_row()],
+        rede_unidades=[rede_unidade_row()],
     )
 
 
@@ -147,6 +153,8 @@ PAGINAS = [
     (ESCOLA, 200),
     (MERCADO, 200),
     (INDICE, 200),
+    (REDES, 200),
+    (REDE_ESTADUAL, 200),
     (f"{PREFIXO_WEB}/inexistente", 404),
     (f"{INDICE}?co_municipio=999", 422),
 ]
@@ -161,15 +169,14 @@ def test_navbar_unica_na_ordem_certa_em_todas_as_telas(cliente: TestClient):
         assert html.count('aria-label="Navegação principal"') == 1, caminho
         navbar = _navbar(html)
         # Ordem de nível 1: Escolas · Municípios · Redes · Metodologia (spec §2.1,
-        # DOM do protótipo: Redes é item inerte, não link).
+        # DOM do protótipo; Redes virou link com o índice `/app/redes/` na V7-D R3).
         assert navbar.index(">Escolas<") < navbar.index(">Municípios<") < navbar.index(
             ">Redes<"
         ) < navbar.index(">Metodologia<"), caminho
-        # Redes é inerte: `span` sem `href`, nunca link nem item ativo (V3-S0).
-        assert '<span aria-disabled="true">Redes</span>' in navbar, caminho
-        trecho_redes = re.search(r"<span[^>]*>Redes</span>", navbar)
-        assert trecho_redes is not None, caminho
-        assert "href" not in trecho_redes.group(0), caminho
+        # Redes é `<a href="/app/redes/">` em todas as telas (R3): sem o
+        # `span aria-disabled` da R2.
+        assert '<span aria-disabled="true">Redes</span>' not in navbar, caminho
+        assert re.search(r'<a href="/app/redes/"( aria-current="(page|true)")?>Redes</a>', navbar), caminho
         # O logo é a volta para a entrada do sistema, em qualquer tela (A5).
         # Card V1 `t_423aa547` + protótipo V3-S0: a marca é o sinal `PE`
         # (decorativo) + nome + subtítulo; o nome acessível do link continua
@@ -255,13 +262,41 @@ def test_aria_current_do_mercado_marca_a_area_municipios_como_true(cliente: Test
     assert 'aria-current="page"' not in navbar
 
 
-def test_redes_segue_inerte_em_todas_as_telas(cliente: TestClient):
+def test_aria_current_do_indice_de_redes_marca_so_o_link_de_redes(cliente: TestClient):
+    navbar = _navbar(_get(cliente, REDES).text)
+
+    assert '<a href="/app/redes/" aria-current="page">Redes</a>' in navbar
+    assert navbar.count('aria-current="page"') == 1
+    assert 'aria-current="true"' not in navbar
+
+
+def test_aria_current_da_tela_da_rede_marca_a_area_redes_como_true(cliente: TestClient):
+    navbar = _navbar(_get(cliente, REDE_ESTADUAL).text)
+
+    assert '<a href="/app/redes/" aria-current="true">Redes</a>' in navbar
+    assert navbar.count('aria-current="true"') == 1
+    assert 'aria-current="page"' not in navbar
+
+
+def test_menu_redes_e_link_em_todas_as_telas_e_so_marca_current_na_area(
+    cliente: TestClient,
+):
+    """R3: Redes é link em toda tela; `aria-current` só onde é a tela.
+
+    `page` no índice `/app/redes/` e `true` na tela da rede (área dona);
+    nas demais telas — busca, metodologia, ficha, mercado, índice de
+    municípios e erros — o link fica sem `aria-current`.
+    """
     for caminho, _status in PAGINAS:
         navbar = _navbar(_get(cliente, caminho).text)
-
-        assert '<span aria-disabled="true">Redes</span>' in navbar, caminho
-        assert "Redes</a>" not in navbar, caminho
-        assert re.search(r'<[^>]*aria-current[^>]*>Redes<', navbar) is None, caminho
+        link = re.search(r"<a [^>]*>Redes</a>", navbar)
+        assert link is not None, caminho
+        if caminho == REDES:
+            assert 'aria-current="page"' in link.group(0), caminho
+        elif caminho == REDE_ESTADUAL:
+            assert 'aria-current="true"' in link.group(0), caminho
+        else:
+            assert "aria-current" not in link.group(0), caminho
 
 
 # -- 3b. rodapé final único de cada página ------------------------------------
@@ -281,7 +316,7 @@ def test_rodape_final_omite_a_nota_onde_nao_ha_valor(cliente: TestClient):
     # nota; a busca também, desde que lista o recorte com matrícula, share e
     # variação (card V6-P4 `t_6a9f6b6f`). Nenhuma tela de dado fica sem nota.
     sem_nota: tuple[str, ...] = ()
-    com_nota = (BUSCA, ESCOLA, MERCADO, INDICE)
+    com_nota = (BUSCA, ESCOLA, MERCADO, INDICE, REDES, REDE_ESTADUAL)
     nota = "Esta página nunca troca dado ausente por zero"
 
     for caminho in sem_nota:

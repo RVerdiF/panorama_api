@@ -724,6 +724,43 @@ def rede_unidades(
     return sql, [("id", "STRING", cnpj_raiz), ("ano", "INT64", ano)]
 
 
+def redes_indice(
+    fq: TableRef, *, ano: int, co_municipio: str | None = None
+) -> tuple[str, Params]:
+    """Índice de redes (`V7-D R3`): redes com mais de uma unidade no ano.
+
+    Porte da consulta `09` de `rede-evidencia/sql/`: `mart_market_share` com
+    `entidade_tipo = 'mantenedora'` e `etapa = 'bas'` fixos, agrupada por
+    `id_entidade` e filtrada por `HAVING SUM(n_unidades) > 1`. O filtro
+    opcional `co_municipio = @mun` entra **antes** do `GROUP BY`/`HAVING`:
+    a lista passa a ser das redes com mais de uma unidade no município (71 em
+    BH), com o custo da mesma consulta estadual. Ordem
+    `(mat_rede IS NULL), mat_rede DESC, id_entidade ASC` (NULLS LAST escrito
+    como `(mat_rede IS NULL)`). Só `@ano` (e `@mun` no recorte municipal) são
+    parâmetros.
+    """
+    filtro = "  AND co_municipio = @mun\n" if co_municipio is not None else ""
+    sql = (
+        "SELECT\n"
+        "  id_entidade,\n"
+        "  SUM(n_unidades) AS n_unid,\n"
+        "  COUNT(DISTINCT co_municipio) AS n_mun,\n"
+        "  SUM(mat_entidade) AS mat_rede\n"
+        f"FROM {fq('mart_market_share')}\n"
+        "WHERE entidade_tipo = 'mantenedora'\n"
+        "  AND etapa = 'bas'\n"
+        "  AND nu_ano_censo = @ano\n"
+        f"{filtro}"
+        "GROUP BY id_entidade\n"
+        "HAVING SUM(n_unidades) > 1\n"
+        "ORDER BY (mat_rede IS NULL), mat_rede DESC, id_entidade ASC"
+    )
+    params: Params = [("ano", "INT64", ano)]
+    if co_municipio is not None:
+        params.append(("mun", "STRING", co_municipio))
+    return sql, params
+
+
 def indice_municipios(fq: TableRef, *, ano: int) -> tuple[str, Params]:
     """Índice de municípios (V4-4b): 1 linha por município de MG, etapa `bas` fixa.
 

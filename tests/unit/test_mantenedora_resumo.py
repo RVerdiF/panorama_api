@@ -702,3 +702,85 @@ def test_rota_resumo_ano_ausente_usa_o_maior_ano_de_settings(client, repository)
 
     assert body["data"]["ano_referencia"] == 2024
     assert repository.calls[-1][1]["ano"] == 2024
+
+
+# -- índice de redes (`V7-D R3`): serviço ---------------------------------------
+
+
+def test_indice_redes_ano_ausente_usa_o_maior_e_preserva_null_como_null():
+    repo = FakeRepository()
+    repo.redes_indice = [
+        {
+            "id_entidade": "03773834",
+            "co_municipio": "3106200",
+            "n_unidades": 42,
+            "mat_entidade": 23217.0,
+        },
+        {
+            "id_entidade": "10000273",
+            "co_municipio": "3100104",
+            "n_unidades": 2,
+            "mat_entidade": None,
+        },
+    ]
+
+    resultado = service.indice_redes(repo, _settings())
+
+    assert resultado.ano == 2025
+    assert resultado.co_municipio is None
+    assert [linha.id_entidade for linha in resultado.linhas] == [
+        "03773834",
+        "10000273",
+    ]
+    # NULL continua None (o template mostra "sem dado"), nunca 0.
+    assert resultado.linhas[1].mat_rede is None
+    assert resultado.linhas[1].n_unid == 2
+    assert resultado.linhas[0].mat_rede == 23217.0
+    # Uma consulta, a do índice, com o ano do contrato e o recorte estadual.
+    assert repo.chamadas_de_dados() == [
+        ("get_redes_indice", {"ano": 2025, "co_municipio": None})
+    ]
+
+
+def test_indice_redes_repassa_ano_e_co_municipio():
+    repo = FakeRepository()
+    repo.redes_indice = [
+        {
+            "id_entidade": "03773834",
+            "co_municipio": "3106200",
+            "n_unidades": 7,
+            "mat_entidade": 4984.0,
+        }
+    ]
+
+    resultado = service.indice_redes(
+        repo, _settings(), ano=2024, co_municipio="3106200"
+    )
+
+    assert resultado.ano == 2024
+    assert resultado.co_municipio == "3106200"
+    assert [linha.id_entidade for linha in resultado.linhas] == ["03773834"]
+    assert repo.chamadas_de_dados() == [
+        ("get_redes_indice", {"ano": 2024, "co_municipio": "3106200"})
+    ]
+
+
+def test_indice_redes_ano_fora_do_contrato_e_404_sem_consulta():
+    from panorama_api.core.errors import ErrorCode, ProblemError
+
+    repo = FakeRepository()
+
+    with pytest.raises(ProblemError) as excinfo:
+        service.indice_redes(repo, _settings(), ano=2019)
+
+    assert excinfo.value.code is ErrorCode.ANO_FORA_DO_CONTRATO
+    assert repo.chamadas_de_dados() == []
+
+
+def test_indice_redes_lista_vazia_e_zero_redes_sem_erro():
+    repo = FakeRepository()
+
+    resultado = service.indice_redes(repo, _settings())
+
+    assert resultado.linhas == []
+    assert resultado.ano == 2025
