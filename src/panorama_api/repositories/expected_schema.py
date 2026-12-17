@@ -264,6 +264,13 @@ _MART_MERCADO: Final[dict[str, str]] = {
     "n_escolas_entraram": FLOAT,
     "n_escolas_ativas_com_baseline": FLOAT,
     "n_escolas_sairam": INTEGER,
+    # Eficiência agregada (`mvp-5`, card `t_f9b7b7d0`): o contrato declara
+    # `BIGINT` para `n_escolas_razao`, mas o `INFORMATION_SCHEMA` reporta
+    # `INT64` e `normalize_type` só traduz `INT64→INTEGER` — declarar `BIGINT`
+    # quebraria o startup (fail-closed).
+    "n_escolas_razao": INTEGER,
+    "razao_alunos_docente_vinculo": FLOAT,
+    "is_sigilo_agregado": BOOLEAN,
 }
 
 _MART_CONCENTRACAO: Final[dict[str, str]] = {
