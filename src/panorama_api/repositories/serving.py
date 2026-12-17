@@ -115,6 +115,22 @@ class ServingRepository(Protocol):
         """`mart_market_share` da mantenedora (`entidade_tipo='mantenedora'` fixo)."""
         ...
 
+    def get_rede_serie(
+        self, *, cnpj_raiz: str, co_municipio: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Série anual da rede (`mart_escola_indicadores` ⟕ `mart_mercado`)."""
+        ...
+
+    def get_rede_unidades(
+        self,
+        *,
+        cnpj_raiz: str,
+        co_municipio: str | None = None,
+        ano: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Unidades da rede no ano com oferta (`mart_escola` no LEFT JOIN)."""
+        ...
+
     def get_meta_publicacao(self) -> dict[str, Any] | None:
         """Linha única de `meta_publicacao` (run/geração/anos publicados)."""
         ...

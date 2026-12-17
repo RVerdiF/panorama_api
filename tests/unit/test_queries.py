@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from panorama_api.repositories import queries
@@ -438,3 +440,194 @@ def test_razao_educacao_parametriza_a_edicao_quando_filtra():
     assert params == [("edicao", "STRING", "2024-2025")]
     assert "WHERE edicao = @edicao" in sql
     assert "2024-2025" not in sql
+
+
+# -- rede (`V7-D R1`): série e unidades --------------------------------------
+
+
+def test_rede_serie_municipal_parametriza_id_e_mun_e_filtra_generico():
+    sql, params = queries.rede_serie(
+        _fq, cnpj_raiz="03773834", co_municipio="3106200"
+    )
+
+    assert params == [
+        ("id", "STRING", "03773834"),
+        ("mun", "STRING", "3106200"),
+    ]
+    assert "03773834" not in sql
+    assert "3106200" not in sql
+    assert "cnpj_raiz_mantenedora = @id" in sql
+    assert "co_municipio = @mun" in sql
+    assert "AND NOT is_cnpj_generic" in sql
+    assert "etapa = 'bas'" in sql
+    assert "SUM(qt_mat_bas) AS mat_rede" in sql
+    assert "COUNTIF(qt_mat_bas IS NOT NULL) AS n_unid_com_mat" in sql
+    assert "COUNT(*) AS n_unid" in sql
+    assert "COUNTIF(is_qt_mat_bas_missing) AS n_unid_missing" in sql
+    assert "ORDER BY r.nu_ano_censo" in sql
+    assert "mart_escola_indicadores`" in sql
+    assert "mart_mercado`" in sql
+
+
+def test_rede_serie_estadual_parametriza_so_id_e_calcula_municipio_maior():
+    sql, params = queries.rede_serie(_fq, cnpj_raiz="03773834")
+
+    assert params == [("id", "STRING", "03773834")]
+    assert "03773834" not in sql
+    assert "@mun" not in sql
+    assert "AND NOT is_cnpj_generic" in sql
+    assert "etapa = 'bas'" in sql
+    # O numerador do share estadual só conta município com denominador.
+    assert (
+        "SUM(IF(d.qt_mat_privada IS NOT NULL, rm.mat, NULL)) AS mat_rede_coberta"
+        in sql
+    )
+    assert "COUNTIF(d.qt_mat_privada IS NULL AND d.n_escolas_privadas > 0)" in sql
+    assert "COUNT(rm.co_municipio) AS n_mun" in sql
+    assert "HAVING COUNT(rm.co_municipio) > 0" in sql
+    # `municipio_maior` é o maior `mat_rede` do ano (NULLS LAST, desempate IBGE).
+    assert "ROW_NUMBER() OVER (" in sql
+    assert "PARTITION BY nu_ano_censo" in sql
+    assert "ORDER BY (mat IS NULL), mat DESC, co_municipio ASC" in sql
+    assert "municipio_maior_co_municipio" in sql
+    assert "municipio_maior_no_municipio" in sql
+    assert "municipio_maior_mat_rede" in sql
+    assert "SELECT nu_ano_censo, co_municipio, no_municipio, qt_mat_bas," in sql
+
+
+def test_rede_unidades_municipal_parametriza_id_mun_ano_e_filtra_generico():
+    sql, params = queries.rede_unidades(
+        _fq, cnpj_raiz="03773834", co_municipio="3106200", ano=2025
+    )
+
+    assert params == [
+        ("id", "STRING", "03773834"),
+        ("mun", "STRING", "3106200"),
+        ("ano", "INT64", 2025),
+    ]
+    assert "03773834" not in sql
+    assert "3106200" not in sql
+    assert "2025" not in sql
+    assert (
+        "FROM `panorama-escola-staging.panorama_serving.mart_escola_indicadores` AS i"
+        in sql
+    )
+    assert (
+        "LEFT JOIN `panorama-escola-staging.panorama_serving.mart_escola` AS e" in sql
+    )
+    assert "e.co_municipio = @mun" in sql
+    assert "e.nu_ano_censo = @ano" in sql
+    assert "i.cnpj_raiz_mantenedora = @id" in sql
+    assert "i.co_municipio = @mun" in sql
+    assert "i.nu_ano_censo = @ano" in sql
+    assert "AND NOT i.is_cnpj_generic" in sql
+    assert (
+        "ORDER BY (i.qt_mat_bas IS NULL), i.qt_mat_bas DESC, i.co_entidade ASC"
+        in sql
+    )
+    for coluna in (
+        "of_creche",
+        "of_pre",
+        "of_fund_ai",
+        "of_fund_af",
+        "of_med",
+        "of_prof",
+        "of_esp",
+        "is_oferta_desconhecida",
+    ):
+        assert f"e.{coluna}" in sql
+    assert "COALESCE" not in sql.upper()
+
+
+def test_rede_unidades_estadual_nao_filtra_municipio_e_traz_is_mg():
+    sql, params = queries.rede_unidades(_fq, cnpj_raiz="03773834", ano=2025)
+
+    assert params == [("id", "STRING", "03773834"), ("ano", "INT64", 2025)]
+    assert "e.is_mg" in sql
+    assert "@mun" not in sql
+    assert "AND NOT i.is_cnpj_generic" in sql
+    assert "i.co_municipio, i.no_municipio" in sql.split("FROM", 1)[0]
+    assert (
+        "ORDER BY (i.qt_mat_bas IS NULL), i.qt_mat_bas DESC, i.co_entidade ASC"
+        in sql
+    )
+
+
+def test_rede_unidades_exige_ano():
+    with pytest.raises(ValueError):
+        queries.rede_unidades(_fq, cnpj_raiz="03773834")
+
+
+@pytest.mark.parametrize(
+    "builder",
+    [
+        lambda: queries.rede_serie(
+            _fq, cnpj_raiz="03773834", co_municipio="3106200"
+        ),
+        lambda: queries.rede_serie(_fq, cnpj_raiz="03773834"),
+        lambda: queries.rede_unidades(
+            _fq, cnpj_raiz="03773834", co_municipio="3106200", ano=2025
+        ),
+        lambda: queries.rede_unidades(_fq, cnpj_raiz="03773834", ano=2025),
+    ],
+)
+def test_sql_da_rede_so_usa_parametros_id_mun_ano(builder):
+    sql, params = builder()
+
+    referenciados = set(re.findall(r"@([a-z_]+)", sql))
+    assert referenciados <= {"id", "mun", "ano"}
+    nomes = {nome for nome, _, _ in params}
+    assert nomes == referenciados
+    for nome, tipo, valor in params:
+        assert (nome, tipo) in {
+            ("id", "STRING"),
+            ("mun", "STRING"),
+            ("ano", "INT64"),
+        }
+        assert str(valor) not in sql
+
+
+def test_colunas_da_rede_existem_no_schema_esperado_sem_mudar_expected_schema():
+    """C5 do plano: nenhuma coluna nova — `expected_schema.py` fica inalterado."""
+    usadas = {
+        "mart_escola_indicadores": (
+            "nu_ano_censo",
+            "co_municipio",
+            "no_municipio",
+            "qt_mat_bas",
+            "is_qt_mat_bas_missing",
+            "cnpj_raiz_mantenedora",
+            "is_cnpj_generic",
+            "co_entidade",
+            "no_entidade",
+            "crescimento_yoy_pct",
+            "share_privado_pct",
+            "is_abaixo_porte",
+            "rank_mat_municipio",
+        ),
+        "mart_mercado": (
+            "nu_ano_censo",
+            "co_municipio",
+            "etapa",
+            "qt_mat_privada",
+            "n_escolas_privadas",
+        ),
+        "mart_escola": (
+            "co_entidade",
+            "nu_ano_censo",
+            "co_municipio",
+            "is_mg",
+            "of_creche",
+            "of_pre",
+            "of_fund_ai",
+            "of_fund_af",
+            "of_med",
+            "of_prof",
+            "of_esp",
+            "is_oferta_desconhecida",
+        ),
+    }
+    for table, colunas in usadas.items():
+        for coluna in colunas:
+            assert coluna in EXPECTED_COLUMNS[table], f"{table}.{coluna}"
+

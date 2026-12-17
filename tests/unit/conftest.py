@@ -524,6 +524,8 @@ class FakeRepository:
         evolution: list[dict[str, Any]] | None = None,
         contexto: list[dict[str, Any]] | None = None,
         razao_educacao: list[dict[str, Any]] | None = None,
+        rede_serie: list[dict[str, Any]] | None = None,
+        rede_unidades: list[dict[str, Any]] | None = None,
     ) -> None:
         self.schema = schema if schema is not None else full_schema()
         self.schools = schools or []
@@ -549,6 +551,10 @@ class FakeRepository:
         self.contexto = contexto or []
         #: Linhas de `dim_razao_educacao` (classes de renda da POF).
         self.razao_educacao = razao_educacao or []
+        #: Linhas já agregadas da série da rede (`queries.rede_serie`, V7-D R1).
+        self.rede_serie = rede_serie or []
+        #: Linhas de unidades da rede (`queries.rede_unidades`, V7-D R1).
+        self.rede_unidades = rede_unidades or []
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.errors: dict[str, Exception] = {}
 
@@ -791,6 +797,67 @@ class FakeRepository:
         rows.sort(key=lambda r: (r["co_municipio"] is None, r["co_municipio"] or ""))
         rows.sort(key=lambda r: r["nu_ano_censo"], reverse=True)
         return self._page(rows, kwargs["limit"], kwargs["offset"])
+
+    def get_rede_serie(self, **kwargs: Any) -> list[dict[str, Any]]:
+        """Espelha `queries.rede_serie`: filtros por chave presente na linha + ano asc.
+
+        As linhas do fake são a **saída agregada** da consulta (grão anual). Uma
+        linha pode trazer `cnpj_raiz_mantenedora`/`co_municipio` para o filtro;
+        sem a chave, ela vale para qualquer valor.
+        """
+        self._record("get_rede_serie", kwargs)
+        rows = list(self.rede_serie)
+        if kwargs.get("cnpj_raiz") is not None:
+            rows = [
+                row
+                for row in rows
+                if row.get("cnpj_raiz_mantenedora", kwargs["cnpj_raiz"])
+                == kwargs["cnpj_raiz"]
+            ]
+        if kwargs.get("co_municipio") is not None:
+            rows = [
+                row
+                for row in rows
+                if row.get("co_municipio", kwargs["co_municipio"])
+                == kwargs["co_municipio"]
+            ]
+        return sorted(rows, key=lambda row: row["nu_ano_censo"])
+
+    def get_rede_unidades(self, **kwargs: Any) -> list[dict[str, Any]]:
+        """Espelha `queries.rede_unidades`: ano/recorte e ordem `qt_mat_bas` desc.
+
+        `qt_mat_bas` NULL por último; `co_entidade ASC` no desempate. Linhas do
+        fake podem trazer `nu_ano_censo`/`cnpj_raiz_mantenedora`/`co_municipio`
+        para o filtro (sem a chave, a linha vale para qualquer valor).
+        """
+        self._record("get_rede_unidades", kwargs)
+        rows = list(self.rede_unidades)
+        if kwargs.get("ano") is not None:
+            rows = [
+                row
+                for row in rows
+                if row.get("nu_ano_censo", kwargs["ano"]) == kwargs["ano"]
+            ]
+        if kwargs.get("cnpj_raiz") is not None:
+            rows = [
+                row
+                for row in rows
+                if row.get("cnpj_raiz_mantenedora", kwargs["cnpj_raiz"])
+                == kwargs["cnpj_raiz"]
+            ]
+        if kwargs.get("co_municipio") is not None:
+            rows = [
+                row
+                for row in rows
+                if row.get("co_municipio", kwargs["co_municipio"])
+                == kwargs["co_municipio"]
+            ]
+        com_valor = [row for row in rows if row.get("qt_mat_bas") is not None]
+        sem_valor = [row for row in rows if row.get("qt_mat_bas") is None]
+        com_valor.sort(key=lambda row: row["co_entidade"])
+        com_valor.sort(key=lambda row: row["qt_mat_bas"], reverse=True)
+        sem_valor.sort(key=lambda row: row["co_entidade"])
+        return com_valor + sem_valor
 
     def get_meta_publicacao(self) -> dict[str, Any] | None:
         self._record("get_meta_publicacao", {})
