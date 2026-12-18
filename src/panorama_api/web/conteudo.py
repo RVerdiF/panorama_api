@@ -17,6 +17,7 @@ from typing import Mapping, Sequence
 
 from panorama_api.contract import (
     DEFINICAO_RETENCAO,
+    NOTAS_EFICIENCIA,
     UNIVERSO_ESCOLAS_ATIVAS_MG,
     UNIVERSO_ESCOLAS_MG,
     UNIVERSO_PRIVADAS_ATIVAS_MG,
@@ -361,9 +362,14 @@ TITULO_GRUPO_MODALIDADES = "Modalidades e subconjuntos"
 NOTA_GRUPO_MODALIDADES = "não somam ao total — se sobrepõem às etapas"
 
 #: Definições publicadas em `meta.definicoes` e reexibidas na metodologia.
+#: As 4 notas de eficiência são cópia literal do contrato (`NOTAS_EFICIENCIA`
+#: é a fonte única — os textos não são recopiados aqui); a igualdade com o
+#: `marts_contract.json` é travada por `tests/unit/test_notas_eficiencia.py`.
+#: Aparecem na metodologia e nos blocos que as citam.
 DEFINICOES: dict[str, str] = {
     "retencao_liquida_proxy_pct": DEFINICAO_RETENCAO,
     "competidores": DESCRICAO_COMPETIDORES,
+    **NOTAS_EFICIENCIA,
 }
 
 #: Tradução dos códigos de `meta.avisos` para texto de tela, em português.
