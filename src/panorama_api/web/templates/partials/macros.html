@@ -6,6 +6,18 @@
 {{ v | fmt_oferta }}
 {%- endmacro %}
 
+{# Célula de valor/estado no componente do protótipo (`celulaEscolar` do
+   `app.js` do design): valor ou estado de ausência (marca + texto), com o
+   motivo no `title` quando existe. `null` nunca vira zero. Macro compartilhada
+   entre a ficha (eficiência) e o mercado (`#razao-agregada`). #}
+{% macro span_estado(celula) -%}
+{%- if celula.estado == "valor" -%}
+<span class="estado" data-estado="valor"{% if celula.motivo %} title="{{ celula.motivo }}"{% endif %}>{{ celula.texto }}</span>
+{%- else -%}
+<span class="estado" data-estado="{{ celula.estado }}"{% if celula.motivo %} title="{{ celula.motivo }}"{% endif %}><span class="estado__marca" aria-hidden="true">{{ celula.marca }}</span>{{ celula.texto }}</span>
+{%- endif -%}
+{%- endmacro %}
+
 {#- Seção/rota que não existe para a escola consultada: título fixo + motivo da
     copy (nunca o `detail` de diagnóstico da API). Componente `div.definicao`
     do protótipo (card D1-E7): `null ≠ 0` continua explícito no motivo. -#}

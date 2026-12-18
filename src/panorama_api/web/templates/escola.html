@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "partials/macros.html" import rodape_final with context %}
+{% from "partials/macros.html" import rodape_final, span_estado with context %}
 {% from "partials/cabecalho_escola.html" import cabecalho_escola with context %}
 {% from "partials/subnav.html" import subnav with context %}
 
@@ -14,15 +14,8 @@
 {%- endmacro %}
 
 {# Célula de eficiência no componente do protótipo (`celulaEscolar` do
-   `app.js` do design): valor ou estado de ausência (marca + texto), com o
-   motivo no `title` quando existe. `null` nunca vira zero. #}
-{% macro span_estado(celula) -%}
-{%- if celula.estado == "valor" -%}
-<span class="estado" data-estado="valor"{% if celula.motivo %} title="{{ celula.motivo }}"{% endif %}>{{ celula.texto }}</span>
-{%- else -%}
-<span class="estado" data-estado="{{ celula.estado }}"{% if celula.motivo %} title="{{ celula.motivo }}"{% endif %}><span class="estado__marca" aria-hidden="true">{{ celula.marca }}</span>{{ celula.texto }}</span>
-{%- endif -%}
-{%- endmacro %}
+   `app.js` do design): a macro `span_estado` vive em `partials/macros.html`
+   (compartilhada com o mercado). `null` nunca vira zero. #}
 
 {# Flag de mudança tri-estado do painel `#mudancas` (protótipo 15/12): a
    classe e a marca são as do `app.js` do design. Só `sem-base` leva o `title`

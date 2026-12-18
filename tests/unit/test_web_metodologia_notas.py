@@ -5,10 +5,11 @@ sem rede/BigQuery):
 
 * ``web.conteudo.DEFINICOES`` contém as 4 notas de ``contract.NOTAS_EFICIENCIA``
   com texto **idêntico** (igualdade exata: impede deriva do contrato) e o
-  conjunto de chaves é exatamente as 2 antigas + as 4 novas;
-* ``GET /app/metodologia`` responde 200, o ``#definicoes`` tem os 6
-  ``<div class="definicao">`` (2 antigos + 4 novos) e os 4 ``<code>`` com o
-  texto do contrato;
+  conjunto de chaves é as 2 antigas + as 4 notas + ``sigilo_agregado``
+  (V7-B2, ``DEFINICAO_SIGILO`` da API);
+* ``GET /app/metodologia`` responde 200, o ``#definicoes`` tem os 7
+  ``<div class="definicao">`` (2 antigos + 4 notas + sigilo) e os ``<code>``
+  com o texto do contrato;
 * a página continua com 0 consultas ao repositório;
 * a página não tem ``<script>`` inline e o ``app.js`` continua o único script,
   com ``defer``.
@@ -33,6 +34,9 @@ METODOLOGIA = f"{PREFIXO_WEB}/metodologia"
 
 #: Os 2 campos que já existiam antes das 4 notas de eficiência.
 CHAVES_ANTIGAS = ("retencao_liquida_proxy_pct", "competidores")
+#: Definição do sigilo agregado (card V7-B2 `t_5934fff8`): a sétima chave da
+#: metodologia, reexportada de `services.markets.DEFINICAO_SIGILO`.
+CHAVE_SIGILO = "sigilo_agregado"
 
 
 def _settings() -> Settings:
@@ -62,12 +66,14 @@ def test_definicoes_tem_as_quatro_notas_com_texto_identico_ao_contrato() -> None
         assert DEFINICOES[chave] == texto
 
 
-def test_definicoes_tem_exatamente_as_chaves_antigas_e_as_quatro_notas() -> None:
-    assert set(DEFINICOES) == set(CHAVES_ANTIGAS) | set(NOTAS_EFICIENCIA)
-    assert len(DEFINICOES) == 6
+def test_definicoes_tem_exatamente_as_chaves_antigas_as_notas_e_o_sigilo() -> None:
+    assert set(DEFINICOES) == (
+        set(CHAVES_ANTIGAS) | set(NOTAS_EFICIENCIA) | {CHAVE_SIGILO}
+    )
+    assert len(DEFINICOES) == 7
 
 
-def test_metodologia_renderiza_os_seis_blocos_e_as_quatro_notas() -> None:
+def test_metodologia_renderiza_os_sete_blocos_e_as_quatro_notas() -> None:
     repo = FakeRepository()
     app = create_app(settings=_settings(), repository=repo)
     with TestClient(app) as cliente:
@@ -77,9 +83,10 @@ def test_metodologia_renderiza_os_seis_blocos_e_as_quatro_notas() -> None:
     assert resposta.headers["content-type"].startswith("text/html")
     secao = _secao_definicoes(resposta.text)
 
-    assert secao.count('<div class="definicao">') == 6
+    assert secao.count('<div class="definicao">') == 7
     for chave in CHAVES_ANTIGAS:
         assert f"<code>{chave}</code>" in secao, chave
+    assert f"<code>{CHAVE_SIGILO}</code>" in secao
     for chave, texto in NOTAS_EFICIENCIA.items():
         assert f"<code>{chave}</code>" in secao, chave
         assert f"<strong><code>{chave}</code></strong> {escape(texto)}" in secao, chave

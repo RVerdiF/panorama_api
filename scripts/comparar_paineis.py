@@ -60,6 +60,7 @@ ESPERADO = {
     ],
     "/app/mercados/3106200": [
         "Tamanho e composição por etapa",
+        "Razão alunos/docente do mercado",
         "Movimento de escolas",
         "Cobertura e limites",
         "Escolas do mercado por share",
@@ -154,6 +155,7 @@ ESQUELETO = {
             "section.painel",
             "div.kpis#kpis-mercado",
             "section.painel#composicao",
+            "section.painel#razao-agregada",
             "div.duas-col.duas-col--iguais",
             "section.painel#escolas",
             "dl.rodape-meta#meta-mercado",
@@ -170,6 +172,12 @@ ESQUELETO = {
             "div.painel__cabecalho",
             "ul.composicao#composicao-etapas",
             "p.painel__nota#composicao-nota",
+        ],
+        "razao-agregada": [
+            "div.painel__cabecalho",
+            "div.tabela-rolagem",
+            "ul.legenda-estados",
+            "div.definicao",
         ],
         "movimento": [
             "div.painel__cabecalho",
@@ -518,6 +526,7 @@ def _conferir_esqueleto_mercado(raiz: dict, caminho: str, esperado: dict) -> lis
         "seletor": [],
         "form-mercado": [],
         "composicao": [],
+        "razao-agregada": [],
         "movimento": [],
         "cobertura": [],
         "escolas": [],
@@ -532,6 +541,7 @@ def _conferir_esqueleto_mercado(raiz: dict, caminho: str, esperado: dict) -> lis
     secoes = [f for f in mercado["filhos"] if _casa(f, tag="section", classe="painel")]
     seletor = next((s for s in secoes if "id" not in s["attrs"]), None)
     composicao = _por_id(raiz, "composicao")
+    razao = _por_id(raiz, "razao-agregada")
     movimento = _por_id(raiz, "movimento")
     escolas = _por_id(raiz, "escolas")
     duas_col = next(
@@ -558,6 +568,8 @@ def _conferir_esqueleto_mercado(raiz: dict, caminho: str, esperado: dict) -> lis
             reais["form-mercado"] = [_assinatura(f) for f in formulario["filhos"]]
     if composicao is not None:
         reais["composicao"] = [_assinatura(f) for f in composicao["filhos"]]
+    if razao is not None:
+        reais["razao-agregada"] = [_assinatura(f) for f in razao["filhos"]]
     if movimento is not None:
         reais["movimento"] = [_assinatura(f) for f in movimento["filhos"]]
     if cobertura is not None:

@@ -23,6 +23,7 @@ from panorama_api.contract import (
     UNIVERSO_PRIVADAS_ATIVAS_MG,
     Etapa,
 )
+from panorama_api.web.dados import DEFINICAO_SIGILO
 from panorama_api.web.dados import DESCRICAO_COMPETIDORES
 
 #: Rótulos canônicos do proxy de retenção (contrato 2b R4). A métrica se chama
@@ -155,7 +156,31 @@ ESTADOS_AUSENCIA: dict[str, tuple[str, str]] = {
     "nao-aplicavel": ("—", "não se aplica"),
     "inconsistente": ("!", "inconsistente"),
     "abaixo-porte": ("<10", "abaixo do porte"),
+    # Sigilo agregado (I3) do mercado (D0 do protótipo): a marca é o `§` e o
+    # texto do estado leva o `n` da linha (`sigilo (n = 2)`), montado em
+    # `web/mercado.py`. Estado próprio: nunca se confunde com `sem-dado`.
+    "sigilo": ("§", "sigilo"),
 }
+
+#: Motivos e textos do bloco `#razao-agregada` do mercado — literais do
+#: protótipo (`panorama-escola-mercado.html` pós-D0). O `title` do valor traz o
+#: número integral; o do sigilo leva o `n` que explica a supressão.
+MOTIVO_SIGILO_AGREGADO = (
+    "sigilo estatístico (I3): n_escolas_razao = {n} < 3 (mínimo de 3 escolas "
+    "para publicar o agregado) — valor suprimido; não é zero"
+)
+TEXTO_SIGILO_AGREGADO = "sigilo (n = {n})"
+MOTIVO_RAZAO_AGREGADA_VALOR = (
+    "{valor} — Σ matrícula / Σ docentes; razão por vínculo (n = {n})"
+)
+#: Subetapas (o protótipo pós-D0 não repete "Σ matrícula / Σ docentes" fora do total).
+MOTIVO_RAZAO_AGREGADA_VALOR_ETAPA = "{valor} — razão por vínculo (n = {n})"
+MOTIVO_RAZAO_AGREGADA_NAO_APLICAVEL = (
+    "etapa sem indicador de razão alunos/docente (prof/eja/esp)"
+)
+MOTIVO_RAZAO_AGREGADA_SEM_DADO = (
+    "valor ausente na fonte sem flag de sigilo"
+)
 
 #: Motivos (vão no `title` da célula) — literais do protótipo quando existem,
 #: e o nome da flag de origem para que a ausência seja rastreável.
@@ -370,6 +395,7 @@ DEFINICOES: dict[str, str] = {
     "retencao_liquida_proxy_pct": DEFINICAO_RETENCAO,
     "competidores": DESCRICAO_COMPETIDORES,
     **NOTAS_EFICIENCIA,
+    "sigilo_agregado": DEFINICAO_SIGILO,
 }
 
 #: Tradução dos códigos de `meta.avisos` para texto de tela, em português.
@@ -456,6 +482,12 @@ __all__ = [
     "MOTIVO_RAZAO_BAS_NAO_APLICAVEL",
     "MOTIVO_RAZAO_BAS_VALOR",
     "MOTIVO_RAZAO_ETAPA_SEM_DADO",
+    "MOTIVO_RAZAO_AGREGADA_NAO_APLICAVEL",
+    "MOTIVO_RAZAO_AGREGADA_SEM_DADO",
+    "MOTIVO_RAZAO_AGREGADA_VALOR",
+    "MOTIVO_RAZAO_AGREGADA_VALOR_ETAPA",
+    "MOTIVO_SIGILO_AGREGADO",
+    "TEXTO_SIGILO_AGREGADO",
     "PRESENCA_INDICADORES",
     "PRESENCA_TEXTO",
     "PRESENCA_TITULO",
