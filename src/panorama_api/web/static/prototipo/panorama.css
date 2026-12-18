@@ -978,6 +978,10 @@ table.tabela--eficiencia thead th small { display: block; font-family: var(--fon
 table.tabela--eficiencia tbody th { font-weight: 600; }
 table.tabela--eficiencia tr.linha-bas { background: color-mix(in oklab, var(--accent) 5%, var(--surface)); }
 table.tabela--eficiencia tr.linha-bas th { color: var(--ink-accent); }
+table.tabela--razao-agregada { min-width: 560px; }
+table.tabela--razao-agregada thead th { white-space: normal; line-height: 1.3; }
+table.tabela--razao-agregada thead th small { display: block; font-family: var(--font-body); font-size: 10px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted-strong); margin-top: 2px; }
+table.tabela--razao-agregada tbody th { font-weight: 600; }
 table.tabela--mudancas { min-width: 820px; }
 table.tabela--mudancas tbody th { font-family: var(--font-mono); font-size: 13px; font-weight: 500; }
 
@@ -992,6 +996,7 @@ table.tabela--mudancas tbody th { font-family: var(--font-mono); font-size: 13px
 .estado[data-estado="nao-aplicavel"],
 .estado[data-estado="abaixo-porte"] { color: var(--muted-strong); }
 .estado[data-estado="inconsistente"] { color: color-mix(in oklab, var(--warn), black 24%); font-weight: 600; }
+.estado[data-estado="sigilo"] { color: color-mix(in oklab, var(--warn), black 24%); font-weight: 600; }
 
 .flag { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); white-space: nowrap; }
 .flag__marca { font-size: 11px; }
