@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "partials/macros.html" import trilha, rodape_final with context %}
+{% from "partials/macros.html" import trilha, rodape_final, span_estado with context %}
 {% from "partials/mercado.html" import seletor_mercado with context %}
 {% from "partials/subnav.html" import subnav with context %}
 
@@ -75,6 +75,52 @@
         {% endfor %}
       </ul>
       <p class="painel__nota" id="composicao-nota">Soma das etapas: {% if soma_etapas is not none %}{{ soma_etapas | fmt_contagem }}{% else %}<span class="sem-dado">sem dado</span>{% endif %} · total privado do ano: {% if total_privado_bas is not none %}{{ total_privado_bas | fmt_contagem }}{% else %}<span class="sem-dado">sem dado</span>{% endif %}</p>
+    </section>
+
+    <section class="painel" id="razao-agregada" aria-labelledby="titulo-razao-agregada">
+      <div class="painel__cabecalho">
+        <h2 id="titulo-razao-agregada">Razão alunos/docente do mercado</h2>
+        <p class="painel__nota">Razão por vínculo docente × escola no ano selecionado, por etapa.
+          Por etapa é aproximação: o docente que leciona em várias etapas é contado em cada uma.</p>
+      </div>
+
+      <div class="tabela-rolagem" role="region"
+           aria-label="Razão alunos/docente do mercado (tabela com rolagem)" tabindex="0">
+        <table class="tabela tabela--razao-agregada" id="tabela-razao-agregada">
+          <caption>Razão alunos/docente por vínculo — escolas privadas ativas, por etapa</caption>
+          <thead>
+            <tr>
+              <th scope="col">Etapa</th>
+              <th class="num" scope="col">Razão alunos/docente <small>por vínculo</small></th>
+              <th class="num" scope="col">Escolas no cálculo <small>n_escolas_razao</small></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for linha in razao_agregada %}
+            <tr><th scope="row">{{ linha.rotulo }}</th>
+                <td class="num">{{ span_estado(linha.razao) }}</td>
+                <td class="num">{% if linha.n is not none %}{{ linha.n | fmt_contagem }}{% else %}{{ span_estado(linha.n_celula) }}{% endif %}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <ul class="legenda-estados" aria-label="Legenda dos estados da razão">
+        <li><span class="estado" data-estado="valor">13,54</span> valor publicado</li>
+        <li><span class="estado" data-estado="sigilo"><span class="estado__marca" aria-hidden="true">§</span>sigilo</span>
+            menos de 3 escolas privadas ativas com matrícula e docentes declarados (n &lt; 3): valor suprimido por sigilo — não é zero</li>
+        <li><span class="estado" data-estado="nao-aplicavel"><span class="estado__marca" aria-hidden="true">—</span>não se aplica</span> etapa sem indicador de razão alunos/docente</li>
+        <li><span class="estado" data-estado="sem-dado"><span class="estado__marca" aria-hidden="true">∅</span>sem dado</span> valor ausente na fonte sem flag de sigilo</li>
+      </ul>
+
+      <div class="definicao">
+        <strong>Como ler:</strong> a razão é Σ matrícula / Σ docentes das escolas privadas ativas em que os dois
+        valores são declarados e maiores que zero (inclusive as abaixo do porte). O docente é contado uma vez em
+        cada escola em que leciona (vínculo): em agregados o mesmo professor pode entrar mais de uma vez. Não
+        considera carga horária. Mede intensidade de pessoal, não qualidade. Com menos de 3 escolas
+        (n_escolas_razao &lt; 3) o valor é suprimido por sigilo estatístico e não é publicado — nunca é zero.
+        Metodologia completa em /app/metodologia#definicoes.
+      </div>
     </section>
 
     <div class="duas-col duas-col--iguais">

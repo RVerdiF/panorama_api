@@ -47,6 +47,7 @@ from panorama_api.services.indice import IndiceMunicipios
 from panorama_api.services.mantenedoras import IndiceRedes
 from panorama_api.services.meta import AnosResolvidos, anos_do_env
 from panorama_api.services.recorte import LinhaRecorte, RecorteEscolas
+from panorama_api.services.markets import DEFINICAO_SIGILO
 from panorama_api.services.schools import DESCRICAO_COMPETIDORES
 from panorama_api.core.http_cache import LruCache
 
@@ -58,6 +59,8 @@ CAPACIDADE_CACHE_RECORTE = 256
 
 #: Reexport (abaixo em `__all__`) do texto servido em `meta.definicoes.competidores`
 #: pelo `/v1`: as telas (rótulos em `conteudo.py`) não importam `services` direto.
+#: `DEFINICAO_SIGILO` (`meta.definicoes.sigilo_agregado` em `/v1/markets`) segue o
+#: mesmo caminho.
 
 #: Máximos de paginação de cada tela do front. São os mesmos limites do `/v1`
 #: (busca: `limit<=100`, share: `limit<=200`); o front usa 20 e 50 por página.
@@ -481,6 +484,7 @@ def redes_indice(
 
 __all__ = [
     "CAPACIDADE_CACHE_RECORTE",
+    "DEFINICAO_SIGILO",
     "DESCRICAO_COMPETIDORES",
     "DIRECAO_PADRAO_RECORTE",
     "LIMITE_BUSCA_MAXIMO",

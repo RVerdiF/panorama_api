@@ -7,10 +7,12 @@ ganhou 94 linhas (zero removidas): regras das classes novas da ficha da escola
 `.grupos-oferta--duas`, `.grupo-oferta dd.cad-dd`, `.localizacao*`,
 `.painel--reservado`, `.slot-reservado*`).
 
-Estas classes ainda NÃO são usadas por nenhuma outra tela: o teste varre os
-templates de busca, mercado, índice de municípios, metodologia, erro, início,
-comparar e parciais e falha se alguma delas vazar para lá — assim uma mudança
-futura no CSS compartilhado não altera silenciosamente as outras telas.
+Estas classes ainda NÃO são usadas por nenhuma outra tela — exceto as
+compartilhadas com o mercado desde o V7-B2 (`.estado*` e `.legenda-estados`,
+D0 do protótipo): o teste varre os templates de busca, mercado, índice de
+municípios, metodologia, erro, início, comparar e parciais e falha se alguma
+outra classe da ficha vazar para lá — assim uma mudança futura no CSS
+compartilhado não altera silenciosamente as outras telas.
 """
 
 from __future__ import annotations
@@ -58,6 +60,15 @@ CLASSES_NOVAS_DA_FICHA = frozenset(
     }
 )
 
+#: Classes da ficha que passaram a ser **compartilhadas com o mercado** no
+#: V7-B2 (D0 do protótipo): `.estado*` e `.legenda-estados` agora são o
+#: componente de estado usado pela ficha e por `#razao-agregada` (macro
+#: `span_estado` em `partials/macros.html`). Continuam no CSS e no conjunto
+#: acima, mas não contam como vazamento para o mercado.
+CLASSES_COMPARTILHADAS_FICHA_MERCADO = frozenset(
+    {"estado", "estado__marca", "legenda-estados"}
+)
+
 #: Templates das outras telas (a ficha da escola fica de fora).
 OUTRAS_TELAS = (
     "busca.html",
@@ -96,9 +107,12 @@ def test_outras_telas_nao_usam_nenhuma_classe_nova_da_ficha():
     assert all(caminho.exists() for caminho in alvos), alvos
 
     vazamentos: dict[str, list[str]] = {}
+    classes_da_ficha = (
+        CLASSES_NOVAS_DA_FICHA - CLASSES_COMPARTILHADAS_FICHA_MERCADO
+    )
     for caminho in alvos:
         usadas = _tokens_de_classe(caminho.read_text(encoding="utf-8"))
-        achadas = sorted(usadas & CLASSES_NOVAS_DA_FICHA)
+        achadas = sorted(usadas & classes_da_ficha)
         if achadas:
             vazamentos[caminho.name] = achadas
 

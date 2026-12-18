@@ -32,8 +32,20 @@ from fastapi.testclient import TestClient
 
 from panorama_api.config import Settings
 from panorama_api.main import create_app
-from panorama_api.web.conteudo import MOTIVO_ALEM_DO_FIM, MOTIVO_SEM_PRIVADAS
-from panorama_api.web.mercado import barra_share
+from panorama_api.schemas.markets import MarketItem
+from panorama_api.web.conteudo import (
+    DEFINICOES,
+    MOTIVO_ALEM_DO_FIM,
+    MOTIVO_SEM_PRIVADAS,
+    MOTIVO_SIGILO_AGREGADO,
+    TEXTO_SIGILO_AGREGADO,
+)
+from panorama_api.web.mercado import (
+    barra_share,
+    celula_n_razao_agregada,
+    celula_razao_agregada,
+    razao_agregada_do_mercado,
+)
 from tests.unit.conftest import (
     FakeRepository,
     concentracao_row,
@@ -49,13 +61,15 @@ ATALHO = "/app/mercados"
 ANOS = (2021, 2022, 2023, 2024, 2025)
 #: Nenhuma forma de total no HTML ("de 1.025 resultados", "de 20 resultados").
 TEXTO_DE_TOTAL = re.compile(r"\bde\s+[\d.]+\s+resultados?\b", re.IGNORECASE)
-#: Teto de peso da página com o ranking (10 linhas) e o seletor de município.
+#: Teto de peso da página com o ranking (10 linhas), o seletor de município e o
+#: bloco `#razao-agregada` (tabela 6×3 + legenda + definição, ~3,5–4,5 KB).
 #:
 #: O seletor de município do DOM do protótipo (card D1-E3) lista as 853 opções
 #: de `municipios_mg` com o atual selecionado: ~45 KB a mais que a página do
-#: V2. O teto sobe de 25 KB para 62 KB **sem** afrouxar o que ele protege —
-#: 10 linhas por página, sem consulta nova, sem JS.
-TETO_HTML_BYTES = 62 * 1024
+#: V2. O bloco da razão agregada (V7-B2) soma o restante: teto 68 KB = 69.632 B
+#: (medido no TestClient: 66.538 B), sem afrouxar o que ele protege — 10 linhas
+#: por página, sem consulta nova, sem JS.
+TETO_HTML_BYTES = 68 * 1024
 
 
 def _settings(*, anos: str = ",".join(str(ano) for ano in ANOS)) -> Settings:
@@ -882,3 +896,321 @@ def test_atalho_nao_entra_no_contrato_openapi(mercado_repo):
     assert "/" not in paths
     # A rota do mercado continua fora do contrato de `/v1`.
     assert "/app/mercados/{co_municipio}" not in paths
+
+
+# -- V7-B2: bloco `#razao-agregada` (razão alunos/docente, n e sigilo I3) -----
+#
+# O bloco novo do mercado (protótipo pós-D0): `section.painel#razao-agregada`
+# entre `#composicao` e `div.duas-col`, tabela 6 × 3 (ETAPAS_EFICIENCIA), com o
+# `n` sempre visível e o estado `sigilo` (I3) — nunca 0, nunca `sem dado`.
+
+ETAPAS_RAZAO_AGREGADA = (
+    "Educação básica (total)",
+    "Creche",
+    "Pré-escola",
+    "Ensino fundamental — anos iniciais",
+    "Ensino fundamental — anos finais",
+    "Ensino médio",
+)
+
+
+@pytest.fixture
+def mercado_razao_repo() -> FakeRepository:
+    """Mercado 2025 com as 6 etapas, cobrindo todos os estados da razão.
+
+    * `bas` valor (13,540553; n = 817);
+    * `creche` sigilo (n = 2), `pre` sigilo (n = 0), `fund_af` sigilo (n = 1);
+    * `fund_ai` sem razão e sem flag de sigilo com n = 3 (fallback defensivo);
+    * `med` etapa sem indicador (n nulo → nao-aplicavel nas duas células);
+    * `prof` presente em `items` e fora das 6 linhas.
+    """
+    campos_por_etapa = {
+        "bas": dict(
+            n_escolas_razao=817,
+            razao_alunos_docente_vinculo=13.540553,
+            is_sigilo_agregado=False,
+        ),
+        "creche": dict(n_escolas_razao=2, is_sigilo_agregado=True),
+        "pre": dict(n_escolas_razao=0, is_sigilo_agregado=True),
+        "fund_ai": dict(n_escolas_razao=3, is_sigilo_agregado=False),
+        "fund_af": dict(n_escolas_razao=1, is_sigilo_agregado=True),
+        "med": dict(n_escolas_razao=None, is_sigilo_agregado=False),
+    }
+    mercados = [
+        market_row(nu_ano_censo=2025, etapa=etapa, **campos)
+        for etapa, campos in campos_por_etapa.items()
+    ]
+    mercados.append(
+        market_row(nu_ano_censo=2025, etapa="prof", is_sigilo_agregado=False)
+    )
+    return FakeRepository(
+        municipios=[municipio_row()],
+        markets=mercados,
+        concentracao=[concentracao_row(nu_ano_censo=2025, etapa="bas")],
+        share=[share_row(nu_ano_censo=2025, etapa="bas", id_entidade="31000001")],
+    )
+
+
+def _item_mercado(etapa: str = "bas", **campos) -> MarketItem:
+    base = {nome: None for nome in MarketItem.model_fields}
+    base.update(
+        co_municipio=MUNICIPIO,
+        nu_ano_censo=2025,
+        etapa=etapa,
+        cobertura={},
+        concentracao=[],
+    )
+    base.update(campos)
+    return MarketItem.model_validate(base)
+
+
+def _secao_razao(html: str) -> str:
+    return html.split('id="razao-agregada"')[-1].split("</section>")[0]
+
+
+def _linhas_razao(html: str) -> list[str]:
+    tbody = (
+        html.split('id="tabela-razao-agregada"')[1]
+        .split("<tbody>")[1]
+        .split("</tbody>")[0]
+    )
+    return tbody.split('<tr><th scope="row">')[1:]
+
+
+def test_razao_agregada_fica_entre_composicao_e_duas_col_e_h2_na_ordem(
+    mercado_repo,
+):
+    html = _html(_client(mercado_repo).get(MERCADO))
+
+    marcadores = [
+        'aria-label="Escolher ano, etapa e município"',
+        'id="kpis-mercado"',
+        '<section class="painel" id="composicao"',
+        '<section class="painel" id="razao-agregada"',
+        'class="duas-col duas-col--iguais"',
+        '<section class="painel" id="escolas"',
+        'id="meta-mercado"',
+        'class="rodape-final"',
+    ]
+    posicoes = [html.index(marcador) for marcador in marcadores]
+    assert posicoes == sorted(posicoes)
+    assert len(set(posicoes)) == len(posicoes)
+
+    h2s = [
+        re.sub(r"<[^>]+>", "", texto).strip()
+        for texto in re.findall(r"<h2[^>]*>(.*?)</h2>", html, flags=re.S)
+    ]
+    assert h2s == [
+        "Tamanho e composição por etapa",
+        "Razão alunos/docente do mercado",
+        "Movimento de escolas",
+        "Cobertura e limites",
+        "Escolas do mercado por share",
+    ]
+
+
+def test_tabela_razao_agregada_6_por_3_com_acessibilidade_e_legenda(
+    mercado_razao_repo,
+):
+    html = _html(_client(mercado_razao_repo).get(MERCADO))
+    secao = _secao_razao(html)
+
+    assert '<div class="tabela-rolagem" role="region"' in secao
+    assert (
+        'aria-label="Razão alunos/docente do mercado (tabela com rolagem)" '
+        'tabindex="0">' in secao
+    )
+    assert (
+        "<caption>Razão alunos/docente por vínculo — escolas privadas ativas, "
+        "por etapa</caption>" in secao
+    )
+    assert '<th scope="col">Etapa</th>' in secao
+    assert (
+        '<th class="num" scope="col">Razão alunos/docente '
+        "<small>por vínculo</small></th>" in secao
+    )
+    assert (
+        '<th class="num" scope="col">Escolas no cálculo '
+        "<small>n_escolas_razao</small></th>" in secao
+    )
+
+    linhas = _linhas_razao(html)
+    assert len(linhas) == 6
+    assert [linha.split("</th>")[0] for linha in linhas] == list(
+        ETAPAS_RAZAO_AGREGADA
+    )
+    assert "Educação profissional" not in secao
+
+    assert (
+        '<ul class="legenda-estados" aria-label="Legenda dos estados da razão">'
+        in secao
+    )
+    assert (
+        '<span class="estado" data-estado="valor">13,54</span> valor publicado'
+        in secao
+    )
+    assert '<li><span class="estado" data-estado="sigilo">' in secao
+    assert "n &lt; 3): valor suprimido por sigilo — não é zero" in secao
+    # CSP `style-src 'self'`: nada de `style=` inline.
+    assert "style=" not in html
+
+
+def test_razao_agregada_estados_valor_sigilo_sem_dado_nao_aplicavel(
+    mercado_razao_repo,
+):
+    html = desescapar(_html(_client(mercado_razao_repo).get(MERCADO)))
+    bas, creche, pre, fund_ai, fund_af, med = _linhas_razao(html)
+
+    # valor: 2 casas, `title` com o número integral e o n; n visível.
+    assert (
+        '<span class="estado" data-estado="valor" title="13,540553 — Σ matrícula '
+        '/ Σ docentes; razão por vínculo (n = 817)">13,54</span>' in bas
+    )
+    assert '<td class="num">817</td>' in bas
+
+    # sigilo é estado próprio (nunca `valor` nem `sem-dado`), com o n no texto,
+    # no title e na coluna "Escolas no cálculo" — inclusive n = 0, 1 e 2.
+    for linha, n in ((creche, 2), (pre, 0), (fund_af, 1)):
+        assert 'data-estado="sigilo"' in linha
+        assert 'data-estado="sem-dado"' not in linha
+        assert 'data-estado="valor"' not in linha
+        assert "§</span>" + TEXTO_SIGILO_AGREGADO.format(n=n) in linha
+        assert MOTIVO_SIGILO_AGREGADO.format(n=n) in linha
+        assert f'<td class="num">{n}</td>' in linha
+        assert "não é zero" in linha
+
+    # fallback defensivo: razão nula sem flag de sigilo e com n não nulo.
+    assert 'data-estado="sem-dado"' in fund_ai
+    assert "valor ausente na fonte sem flag de sigilo" in fund_ai
+    assert '<td class="num">3</td>' in fund_ai
+
+    # etapa sem indicador (n nulo): nao-aplicavel nas duas células.
+    assert med.count('data-estado="nao-aplicavel"') == 2
+    assert med.count("não se aplica</span>") == 2
+
+
+def test_celula_razao_agregada_linha_prof_nao_aplicavel_nas_duas_celulas():
+    prof = _item_mercado(
+        "prof",
+        n_escolas_razao=None,
+        razao_alunos_docente_vinculo=None,
+        is_sigilo_agregado=False,
+    )
+
+    razao = celula_razao_agregada(prof)
+    n = celula_n_razao_agregada(prof)
+
+    assert razao["estado"] == "nao-aplicavel"
+    assert razao["marca"] == "—"
+    assert razao["texto"] == "não se aplica"
+    assert razao["motivo"]
+    assert n["estado"] == "nao-aplicavel"
+    assert n["texto"] == "não se aplica"
+    assert n["motivo"]
+
+    # `prof`/`eja`/`esp` não entram nas 6 linhas mesmo presentes em `items`;
+    # as 6 etapas sem item caem em `nao-aplicavel` (o contexto é total).
+    linhas = razao_agregada_do_mercado([prof])
+    assert [linha["etapa"] for linha in linhas] == [
+        "bas",
+        "creche",
+        "pre",
+        "fund_ai",
+        "fund_af",
+        "med",
+    ]
+    assert all(linha["razao"]["estado"] == "nao-aplicavel" for linha in linhas)
+    assert all(linha["n"] is None for linha in linhas)
+
+
+def test_is_sigilo_nulo_nao_vira_sigilo():
+    """Tri-estado: `is_sigilo_agregado=None` não é `True` nem `False`."""
+    com_valor = _item_mercado(
+        "bas",
+        n_escolas_razao=5,
+        razao_alunos_docente_vinculo=12.5,
+        is_sigilo_agregado=None,
+    )
+    assert celula_razao_agregada(com_valor)["estado"] == "valor"
+    assert celula_razao_agregada(com_valor)["texto"] == "12,50"
+
+    # Subetapa: o `title` segue o literal do protótipo (sem repetir
+    # "Σ matrícula / Σ docentes", que só acompanha o total `bas`).
+    subetapa = _item_mercado(
+        "creche",
+        n_escolas_razao=40,
+        razao_alunos_docente_vinculo=9.905052,
+        is_sigilo_agregado=False,
+    )
+    assert celula_razao_agregada(subetapa)["texto"] == "9,91"
+    assert (
+        celula_razao_agregada(subetapa)["motivo"]
+        == "9,905052 — razão por vínculo (n = 40)"
+    )
+
+    sem_valor = _item_mercado(
+        "bas",
+        n_escolas_razao=5,
+        razao_alunos_docente_vinculo=None,
+        is_sigilo_agregado=None,
+    )
+    assert celula_razao_agregada(sem_valor)["estado"] == "sem-dado"
+    assert celula_n_razao_agregada(sem_valor)["texto"] == "5"
+
+    # `is_sigilo_agregado=False` com n nulo é etapa sem indicador, não sigilo.
+    sem_indicador = _item_mercado(
+        "prof",
+        n_escolas_razao=None,
+        razao_alunos_docente_vinculo=None,
+        is_sigilo_agregado=False,
+    )
+    assert celula_razao_agregada(sem_indicador)["estado"] == "nao-aplicavel"
+
+
+def test_meta_mercado_traduz_sigilo_agregado_sem_aviso_extra_no_bloco(
+    mercado_razao_repo,
+):
+    html = _html(_client(mercado_razao_repo).get(MERCADO))
+
+    meta = html.split('id="meta-mercado"')[-1]
+    assert (
+        "Há célula sigilosa neste recorte: parte dos indicadores não é "
+        "publicada por sigilo estatístico" in meta
+    )
+    # A mensagem local do bloco é o estado sigilo + a legenda — nada de
+    # `div.aviso` novo dentro de `#razao-agregada`.
+    assert 'class="aviso"' not in _secao_razao(html)
+
+
+def test_definicoes_incluem_sigilo_agregado_e_metodologia_mostra(mercado_repo):
+    from panorama_api.services.markets import DEFINICAO_SIGILO
+
+    assert DEFINICOES["sigilo_agregado"] == DEFINICAO_SIGILO
+
+    html = _html(_client(mercado_repo).get("/app/metodologia"))
+    assert (
+        f"<strong><code>sigilo_agregado</code></strong> {DEFINICAO_SIGILO}"
+        in html
+    )
+
+
+def test_get_market_le_as_3_colunas_sem_somar_no_front(mercado_razao_repo):
+    from panorama_api.repositories import queries
+    from panorama_api.repositories.expected_schema import EXPECTED_COLUMNS
+
+    for nome in (
+        "n_escolas_razao",
+        "razao_alunos_docente_vinculo",
+        "is_sigilo_agregado",
+    ):
+        assert nome in EXPECTED_COLUMNS["mart_mercado"]
+        assert nome in queries.MART_MERCADO_SELECT
+    assert "COALESCE" not in queries.MART_MERCADO_SELECT
+
+    _html(_client(mercado_razao_repo).get(MERCADO))
+    consultas = _consultas(mercado_razao_repo, "get_market")
+    assert consultas
+    assert all(
+        consulta["co_municipio"] == MUNICIPIO and consulta["ano"] == 2025
+        for consulta in consultas
+    )

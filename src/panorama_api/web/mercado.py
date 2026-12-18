@@ -40,12 +40,20 @@ from markupsafe import Markup
 
 from panorama_api.schemas.markets import MarketItem, MarketsResponse, ShareResponse
 from panorama_api.web.conteudo import (
+    ESTADOS_AUSENCIA,
     ETAPA_PADRAO_MERCADO,
+    ETAPAS_EFICIENCIA,
     MOTIVO_ALEM_DO_FIM,
     MOTIVO_ENTRADA_SAIDA,
+    MOTIVO_RAZAO_AGREGADA_NAO_APLICAVEL,
+    MOTIVO_RAZAO_AGREGADA_SEM_DADO,
+    MOTIVO_RAZAO_AGREGADA_VALOR,
+    MOTIVO_RAZAO_AGREGADA_VALOR_ETAPA,
     MOTIVO_SEM_PRIVADAS,
+    MOTIVO_SIGILO_AGREGADO,
     ROTULO_VISAO_GERAL,
     TEXTO_ABAIXO_PORTE,
+    TEXTO_SIGILO_AGREGADO,
     UNIVERSOS,
     rotulo_etapa,
     traduzir_aviso,
@@ -305,6 +313,122 @@ def kpis_mercado(
     ]
 
 
+def _celula_razao_agregada_ausencia(estado: str, motivo: str) -> dict[str, Any]:
+    """Célula de estado de ausência do bloco `#razao-agregada` (marca + texto)."""
+    marca, texto = ESTADOS_AUSENCIA[estado]
+    return {"estado": estado, "marca": marca, "texto": texto, "motivo": motivo}
+
+
+def _fmt_razao_agregada(valor: float) -> str:
+    """Razão alunos/docente com 2 casas e vírgula decimal (``13,54``)."""
+    return f"{float(valor):.2f}".replace(".", ",")
+
+
+def _fmt_razao_agregada_bruta(valor: float) -> str:
+    """Valor integral da razão para o `title` (``13,540553``, literal do protótipo)."""
+    return f"{float(valor):.6f}".replace(".", ",")
+
+
+def celula_razao_agregada(item: MarketItem | None) -> dict[str, Any]:
+    """Estado da célula de razão da linha `etapa` do bloco `#razao-agregada`.
+
+    Ordem fixa que espelha o contrato (plano §4.2):
+
+    1. ``is_sigilo_agregado is True`` → **``sigilo``** (vale para n = 0, 1 e 2;
+       a marca é ``§`` e o texto leva o ``n``: ``sigilo (n = 2)``). ``is_sigilo
+       is None``/``False`` **não** é sigilo — nunca vira ``true`` por engano;
+    2. senão razão não nula → ``valor`` (2 casas; ``title`` com o número
+       integral e o ``n``);
+    3. senão ``n_escolas_razao is None`` (etapa sem indicador, ou linha ausente)
+       → ``nao-aplicavel``;
+    4. senão → ``sem-dado`` (defensivo; o QA do dbt garante que não ocorre).
+
+    `None` nunca vira zero: a razão suprimida sai como ``sigilo`` e o texto
+    nunca é ``0``.
+    """
+    if item is not None and item.is_sigilo_agregado is True:
+        n_texto = fmt_contagem(item.n_escolas_razao)
+        marca, _ = ESTADOS_AUSENCIA["sigilo"]
+        return {
+            "estado": "sigilo",
+            "marca": marca,
+            "texto": TEXTO_SIGILO_AGREGADO.format(n=n_texto),
+            "motivo": MOTIVO_SIGILO_AGREGADO.format(n=n_texto),
+        }
+    if item is not None and item.razao_alunos_docente_vinculo is not None:
+        n_texto = fmt_contagem(item.n_escolas_razao)
+        # O protótipo pós-D0 só repete "Σ matrícula / Σ docentes" na linha do
+        # total `bas`; as subetapas trazem "{valor} — razão por vínculo (n = N)".
+        molde_motivo = (
+            MOTIVO_RAZAO_AGREGADA_VALOR
+            if item.etapa == ETAPA_PADRAO_MERCADO
+            else MOTIVO_RAZAO_AGREGADA_VALOR_ETAPA
+        )
+        return {
+            "estado": "valor",
+            "marca": "",
+            "texto": _fmt_razao_agregada(item.razao_alunos_docente_vinculo),
+            "motivo": molde_motivo.format(
+                valor=_fmt_razao_agregada_bruta(
+                    item.razao_alunos_docente_vinculo
+                ),
+                n=n_texto,
+            ),
+        }
+    if item is None or item.n_escolas_razao is None:
+        return _celula_razao_agregada_ausencia(
+            "nao-aplicavel", MOTIVO_RAZAO_AGREGADA_NAO_APLICAVEL
+        )
+    return _celula_razao_agregada_ausencia(
+        "sem-dado", MOTIVO_RAZAO_AGREGADA_SEM_DADO
+    )
+
+
+def celula_n_razao_agregada(item: MarketItem | None) -> dict[str, Any]:
+    """Célula "Escolas no cálculo": ``n_escolas_razao`` sempre visível.
+
+    ``0``, ``1`` e ``2`` são contagens reais (inclusive no sigilo: é o ``n``
+    que explica a supressão); ``None`` (etapa sem indicador) vira
+    ``nao-aplicavel`` — nunca ``0``.
+    """
+    if item is not None and item.n_escolas_razao is not None:
+        return {
+            "estado": "valor",
+            "marca": "",
+            "texto": fmt_contagem(item.n_escolas_razao),
+            "motivo": None,
+        }
+    return _celula_razao_agregada_ausencia(
+        "nao-aplicavel", MOTIVO_RAZAO_AGREGADA_NAO_APLICAVEL
+    )
+
+
+def razao_agregada_do_mercado(
+    items: Sequence[MarketItem],
+) -> list[dict[str, Any]]:
+    """As 6 linhas (`ETAPAS_EFICIENCIA`) do bloco `#razao-agregada`.
+
+    A resposta é a mesma de `dados.mercado` (`get_market`): nenhuma consulta
+    nova. A ordem é fixa (a grade da ficha/protótipo); ``prof``/``eja``/``esp``
+    não aparecem — só as 6 etapas com indicador. Linha ausente em `items` cai
+    em ``nao-aplicavel`` nas duas células (o contexto é total).
+    """
+    por_etapa = {item.etapa: item for item in items}
+    linhas: list[dict[str, Any]] = []
+    for etapa, _rotulo_base in ETAPAS_EFICIENCIA:
+        item = por_etapa.get(etapa)
+        linhas.append(
+            {
+                "etapa": etapa,
+                "rotulo": rotulo_etapa(etapa),
+                "razao": celula_razao_agregada(item),
+                "n": item.n_escolas_razao if item is not None else None,
+                "n_celula": celula_n_razao_agregada(item),
+            }
+        )
+    return linhas
+
+
 def contexto_visao_geral(
     *, mercado: MarketsResponse, etapa: str, anos: Sequence[int]
 ) -> dict[str, Any]:
@@ -349,6 +473,7 @@ def contexto_visao_geral(
         "etapa_rotulo": rotulo_etapa(etapa),
         "menor_ano": min(anos),
         "composicao": composicao,
+        "razao_agregada": razao_agregada_do_mercado(itens),
         "soma_etapas": soma_etapas,
         "total_privado_bas": bas.qt_mat_privada if bas else None,
         "movimento": movimento_para_ranking(
@@ -442,10 +567,13 @@ __all__ = [
     "COMPOSICAO_ETAPAS",
     "ROTULO_ESCOLAS_MERCADO",
     "barra_share",
+    "celula_n_razao_agregada",
+    "celula_razao_agregada",
     "composicao_do_mercado",
     "contexto_escolas_mercado",
     "contexto_visao_geral",
     "itens_subnav",
     "kpis_mercado",
     "movimento_para_ranking",
+    "razao_agregada_do_mercado",
 ]
