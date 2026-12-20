@@ -7,6 +7,7 @@ from typing import Any, Mapping
 from panorama_api.config import Settings
 from panorama_api.contract import (
     DEFINICAO_RETENCAO,
+    ETAPAS_RAZAO_APROX,
     NOTAS_EFICIENCIA,
     UNIVERSO_ESCOLAS_MG,
     UNIVERSO_PRIVADAS_ATIVAS_MG,
@@ -418,7 +419,45 @@ def school_competitors(
     return CompetitorsResponse(data=data, meta=meta)
 
 
-def _indicator(row: Mapping[str, Any], competidores: Mapping[int, Mapping[str, Any]]) -> IndicatorItem:
+def _razao_etapa_fields(
+    razao_etapas: Mapping[str, Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Campos flat da razão aproximada por etapa (pass-through do serving).
+
+    `razao_etapas` é `{etapa: linha de fato_escola_etapa_ano}` do ano de
+    referência; etapa sem linha (ou ano não consultado, mapa vazio) fica com
+    todos os campos `None` — ausência nunca vira `0` nem `False`. As colunas de
+    origem mantêm o nome do serving (o sufixo `_aprox` marca que é aproximação).
+    """
+    campos: dict[str, Any] = {}
+    for etapa in ETAPAS_RAZAO_APROX:
+        linha = razao_etapas.get(etapa) or {}
+        campos[f"razao_alunos_docente_aprox_{etapa}"] = linha.get(
+            "razao_alunos_docente_aprox"
+        )
+        campos[f"tem_razao_alunos_docente_aprox_{etapa}"] = linha.get(
+            "tem_razao_alunos_docente"
+        )
+        campos[f"is_razao_alunos_docente_aprox_{etapa}_missing"] = linha.get(
+            "is_razao_alunos_docente_missing"
+        )
+        campos[f"is_razao_alunos_docente_aprox_{etapa}_nao_aplicavel"] = linha.get(
+            "is_razao_alunos_docente_nao_aplicavel"
+        )
+        campos[f"is_razao_alunos_docente_aprox_{etapa}_inconsistente"] = linha.get(
+            "is_razao_alunos_docente_inconsistente"
+        )
+        campos[f"is_razao_alunos_docente_aprox_{etapa}_abaixo_porte"] = linha.get(
+            "is_razao_alunos_docente_abaixo_porte"
+        )
+    return campos
+
+
+def _indicator(
+    row: Mapping[str, Any],
+    competidores: Mapping[int, Mapping[str, Any]],
+    razao_etapas: Mapping[str, Mapping[str, Any]],
+) -> IndicatorItem:
     return IndicatorItem(
         co_entidade=row["co_entidade"],
         nu_ano_censo=row["nu_ano_censo"],
@@ -533,6 +572,7 @@ def _indicator(row: Mapping[str, Any], competidores: Mapping[int, Mapping[str, A
             "is_dsu_pct_docentes_superior_med_missing"
         ),
         competicao=_competicao(competidores.get(row["nu_ano_censo"])),
+        **_razao_etapa_fields(razao_etapas),
     )
 
 
@@ -567,6 +607,18 @@ def school_indicators(
         for row in repository.get_school_competidores(co_entidade=co_entidade)
     }
     mais_recente = rows[-1]
+    # Razão aproximada por etapa (`fato_escola_etapa_ano`): uma consulta por
+    # requisição, sempre por ano (a partição custa ~218 MB; sem o filtro de ano
+    # o scan passa do teto de 256 MB). Sem `ano` na query, vale o ano de
+    # referência da resposta (o mais recente da série) — os itens de outros
+    # anos ficam com os campos por etapa `null` (ano não consultado).
+    ano_etapa = ano if ano is not None else mais_recente["nu_ano_censo"]
+    razao_etapas = {
+        linha["etapa"]: linha
+        for linha in repository.get_school_etapa_razao(
+            co_entidade=co_entidade, ano=ano_etapa
+        )
+    }
     meta = build_meta(
         contract_version=settings.contract_version,
         ano_referencia=mais_recente["nu_ano_censo"],
@@ -581,7 +633,14 @@ def school_indicators(
         no_entidade=mais_recente.get("no_entidade"),
         co_municipio=mais_recente.get("co_municipio"),
         no_municipio=mais_recente.get("no_municipio"),
-        items=[_indicator(row, competidores) for row in rows],
+        items=[
+            _indicator(
+                row,
+                competidores,
+                razao_etapas if row["nu_ano_censo"] == ano_etapa else {},
+            )
+            for row in rows
+        ],
     )
     return IndicatorsResponse(data=data, meta=meta)
 

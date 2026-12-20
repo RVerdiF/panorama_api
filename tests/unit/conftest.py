@@ -228,6 +228,50 @@ def indicator_row(**overrides: Any) -> dict[str, Any]:
     return row
 
 
+#: Valores reais da escola 31004651 em 2025 (amostra do card `t_fb487c9d`):
+#: creche não ofertada (flag `nao_aplicavel`); as demais etapas com razão
+#: aproximada publicada no `fato_escola_etapa_ano`.
+_RAZAO_ETAPA_PADRAO: dict[str, dict[str, Any]] = {
+    "creche": {
+        "razao_alunos_docente_aprox": None,
+        "is_razao_alunos_docente_nao_aplicavel": True,
+    },
+    "pre": {"razao_alunos_docente_aprox": 6.909090909090909},
+    "fund_ai": {"razao_alunos_docente_aprox": 15.277777777777779},
+    "fund_af": {"razao_alunos_docente_aprox": 20.25},
+    "med": {"razao_alunos_docente_aprox": 18.135593220338983},
+}
+
+
+def etapa_razao_row(etapa: str = "fund_ai", **overrides: Any) -> dict[str, Any]:
+    """Linha de `fato_escola_etapa_ano` (razão aproximada por etapa)."""
+    padrao = _RAZAO_ETAPA_PADRAO.get(etapa, {})
+    row = null_row(
+        "fato_escola_etapa_ano",
+        nu_ano_censo=2025,
+        co_entidade="31000001",
+        etapa=etapa,
+        razao_alunos_docente_aprox=padrao.get("razao_alunos_docente_aprox"),
+        tem_razao_alunos_docente=True,
+        is_razao_alunos_docente_missing=False,
+        is_razao_alunos_docente_nao_aplicavel=padrao.get(
+            "is_razao_alunos_docente_nao_aplicavel", False
+        ),
+        is_razao_alunos_docente_inconsistente=False,
+        is_razao_alunos_docente_abaixo_porte=False,
+    )
+    row.update(overrides)
+    return row
+
+
+def etapa_razao_rows(**overrides: Any) -> list[dict[str, Any]]:
+    """As 5 etapas de `etapa_razao_row` para o mesmo ano/escola."""
+    return [
+        etapa_razao_row(etapa, **overrides)
+        for etapa in ("creche", "pre", "fund_ai", "fund_af", "med")
+    ]
+
+
 def evolution_row(**overrides: Any) -> dict[str, Any]:
     """Linha de `mart_escola` para `/evolution` (flags NULL por padrão)."""
     row = null_row(
@@ -588,6 +632,7 @@ class FakeRepository:
         rede_serie: list[dict[str, Any]] | None = None,
         rede_unidades: list[dict[str, Any]] | None = None,
         redes_indice: list[dict[str, Any]] | None = None,
+        etapa_razao: list[dict[str, Any]] | None = None,
     ) -> None:
         self.schema = schema if schema is not None else full_schema()
         self.schools = schools or []
@@ -620,6 +665,10 @@ class FakeRepository:
         #: Linhas de `mart_market_share` das mantenedoras (grão rede ×
         #: município) para o índice de redes (`queries.redes_indice`, V7-D R3).
         self.redes_indice = redes_indice or []
+        #: Linhas de `fato_escola_etapa_ano` (razão aproximada por etapa).
+        self.etapa_razao = (
+            etapa_razao if etapa_razao is not None else etapa_razao_rows()
+        )
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.errors: dict[str, Exception] = {}
 
@@ -732,6 +781,17 @@ class FakeRepository:
         if kwargs.get("ano") is not None:
             rows = [r for r in rows if r["nu_ano_censo"] == kwargs["ano"]]
         return sorted(rows, key=lambda r: r["nu_ano_censo"])
+
+    def get_school_etapa_razao(self, **kwargs: Any) -> list[dict[str, Any]]:
+        """Espelha o SQL: `co_entidade` + ano obrigatórios, etapas ordenadas."""
+        self._record("get_school_etapa_razao", kwargs)
+        rows = [
+            r
+            for r in self.etapa_razao
+            if r["co_entidade"] == kwargs["co_entidade"]
+            and r["nu_ano_censo"] == kwargs["ano"]
+        ]
+        return sorted(rows, key=lambda r: r["etapa"])
 
     def get_school_evolution(self, **kwargs: Any) -> list[dict[str, Any]]:
         """Espelha o SQL: filtra por `co_entidade` (e só MG) e ordena por ano."""

@@ -51,6 +51,12 @@ class ServingRepository(Protocol):
         self, *, co_entidade: str, ano: int | None
     ) -> list[dict[str, Any]]: ...
 
+    def get_school_etapa_razao(
+        self, *, co_entidade: str, ano: int
+    ) -> list[dict[str, Any]]:
+        """Razão alunos/docente aproximada por etapa (`fato_escola_etapa_ano`)."""
+        ...
+
     def get_school_evolution(self, *, co_entidade: str) -> list[dict[str, Any]]:
         """Série de flags de mudança de atributo (`mart_escola`, projeção mínima)."""
         ...

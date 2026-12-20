@@ -269,6 +269,7 @@ def test_consultas_de_mantenedora_nao_agregam(builder):
             _fq, co_entidade="31000001", ano_inicio=None, ano_fim=None
         ),
         lambda: queries.school_indicators(_fq, co_entidade="31000001", ano=None),
+        lambda: queries.school_etapa_razao(_fq, co_entidade="31000001", ano=2025),
         lambda: queries.school_competidores(_fq, co_entidade="31000001"),
         lambda: queries.school_exists_min(_fq, co_entidade="31000001"),
         lambda: queries.school_location(_fq, co_entidade="31000001"),
@@ -296,6 +297,7 @@ def test_nenhuma_consulta_usa_count_total(builder):
 def test_colunas_selecionadas_existem_no_schema_esperado():
     selecionadas = {
         "dim_escola": queries.DIM_ESCOLA_SELECT,
+        "fato_escola_etapa_ano": queries.FATO_ESCOLA_ETAPA_RAZAO_SELECT,
         "mart_escola": queries.MART_ESCOLA_SELECT,
         "mart_escola_indicadores": queries.MART_ESCOLA_INDICADORES_SELECT,
         "mart_competidores": queries.MART_COMPETIDORES_SELECT,
@@ -690,4 +692,53 @@ def test_colunas_da_rede_existem_no_schema_esperado_sem_mudar_expected_schema():
     for table, colunas in usadas.items():
         for coluna in colunas:
             assert coluna in EXPECTED_COLUMNS[table], f"{table}.{coluna}"
+
+
+def test_razao_por_etapa_filtra_escola_ano_e_so_as_cinco_etapas():
+    sql, params = queries.school_etapa_razao(
+        _fq, co_entidade="31004651", ano=2025
+    )
+
+    assert "fato_escola_etapa_ano" in sql
+    assert "co_entidade = @co_entidade" in sql
+    assert "nu_ano_censo = @ano" in sql
+    assert params == [
+        ("co_entidade", "STRING", "31004651"),
+        ("ano", "INT64", 2025),
+    ]
+    # Etapas da razão aproximada são constantes de código (allowlist fixa); as
+    # etapas sem razão (prof/eja/esp) e `bas` não entram.
+    for etapa in ("creche", "pre", "fund_ai", "fund_af", "med"):
+        assert f"'{etapa}'" in sql
+    for fora in ("bas", "prof", "eja", "esp"):
+        assert f"'{fora}'" not in sql
+    assert sql.endswith("ORDER BY etapa ASC")
+
+
+def test_razao_por_etapa_projeta_sem_aritmetica_nem_coalesce():
+    sql, _ = queries.school_etapa_razao(_fq, co_entidade="31004651", ano=2025)
+    select = sql.split("SELECT", 1)[1].split("FROM", 1)[0]
+
+    for coluna in EXPECTED_COLUMNS["fato_escola_etapa_ano"]:
+        assert coluna in select, coluna
+    for proibido in ("COALESCE", "SUM(", "AVG(", "ROUND(", "COUNT("):
+        assert proibido not in sql.upper(), proibido
+    assert "razao_alunos_docente_aprox" in select
+    for flag in (
+        "is_razao_alunos_docente_missing",
+        "is_razao_alunos_docente_nao_aplicavel",
+        "is_razao_alunos_docente_inconsistente",
+        "is_razao_alunos_docente_abaixo_porte",
+    ):
+        assert flag in select, flag
+
+
+def test_razao_por_etapa_nao_interpola_valor_do_cliente():
+    sql, params = queries.school_etapa_razao(
+        _fq, co_entidade="31004651", ano=2025
+    )
+
+    assert "31004651" not in sql
+    assert "2025" not in sql
+    assert [name for name, _tipo, _valor in params] == ["co_entidade", "ano"]
 

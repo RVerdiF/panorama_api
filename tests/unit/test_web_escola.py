@@ -228,6 +228,7 @@ def test_escola_privada_ativa_faz_historico_e_indicadores(client, repository):
         "get_school_history",
         "get_school_indicators",
         "get_school_competidores",
+        "get_school_etapa_razao",
         "get_school_evolution",
         "school_exists",
         "get_school_location",

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Final
 
+from panorama_api.contract import ETAPAS_RAZAO_APROX
 from panorama_api.core.texto import normalizar_busca
 from panorama_api.repositories.expected_schema import EXPECTED_COLUMNS, FLAGS_MUDANCA
 
@@ -295,6 +296,41 @@ def school_indicators(
         "ORDER BY nu_ano_censo ASC"
     )
     return sql, params
+
+
+#: Etapas fixas da consulta por etapa (constantes de código, nunca do cliente):
+#: `prof`/`eja`/`esp` não têm razão alunos/docente no serving.
+_ETAPAS_RAZAO_APROX_SQL: Final = ", ".join(
+    f"'{etapa}'" for etapa in ETAPAS_RAZAO_APROX
+)
+#: Projeção derivada do schema esperado (9 colunas): valor aproximado + `tem_*`
+#: + as 4 flags D3 exclusivas. Pass-through: nada é somado, arredondado ou
+#: convertido aqui (NULL ≠ 0).
+FATO_ESCOLA_ETAPA_RAZAO_SELECT: Final = _columns("fato_escola_etapa_ano")
+
+
+def school_etapa_razao(
+    fq: TableRef, *, co_entidade: str, ano: int
+) -> tuple[str, Params]:
+    """Razão alunos/docente **aproximada** por etapa (`fato_escola_etapa_ano`).
+
+    Grão `(co_entidade, nu_ano_censo, etapa)`: uma linha por etapa pedida. O
+    filtro por `nu_ano_censo` é obrigatório — sem ele o scan da view fica acima
+    do teto de 256 MB (a tabela é particionada por ano; uma partição custa
+    ~218 MB, a série inteira ~1,56 GB e o job falha). O `ano` é resolvido no
+    serviço (o pedido em query ou o ano de referência da resposta).
+    """
+    sql = (
+        f"SELECT {FATO_ESCOLA_ETAPA_RAZAO_SELECT}\n"
+        f"FROM {fq('fato_escola_etapa_ano')}\n"
+        "WHERE co_entidade = @co_entidade AND nu_ano_censo = @ano\n"
+        f"  AND etapa IN ({_ETAPAS_RAZAO_APROX_SQL})\n"
+        "ORDER BY etapa ASC"
+    )
+    return sql, [
+        ("co_entidade", "STRING", co_entidade),
+        ("ano", "INT64", ano),
+    ]
 
 
 def school_competidores(fq: TableRef, *, co_entidade: str) -> tuple[str, Params]:

@@ -160,6 +160,13 @@ def production_queries(project: str, dataset: str) -> dict[str, tuple[str, Param
         "indicators": queries.school_indicators(
             tabela, co_entidade=SAMPLE_CO_ENTIDADE, ano=None
         ),
+        # Razão alunos/docente aproximada por etapa (`fato_escola_etapa_ano`,
+        # card `t_fb487c9d`): projeção mínima de 9 colunas, por escola × ano.
+        # A view é particionada por `nu_ano_censo`: uma partição custa ~218 MB
+        # (sem o filtro de ano o scan passa do teto de 256 MB).
+        "school_etapa_razao": queries.school_etapa_razao(
+            tabela, co_entidade=SAMPLE_CO_ENTIDADE, ano=2025
+        ),
         # `/v1/municipios/{co_municipio}/contexto` (card `t_d070bbf0`): uma linha
         # de `mart_contexto_municipio` (29 colunas), orçamento de 2 MiB.
         "contexto_municipio": queries.contexto_municipio(

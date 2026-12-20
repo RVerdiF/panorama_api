@@ -346,9 +346,29 @@ Bloco (c) — `meta.definicoes` traz as 4 notas metodológicas (`eficiencia_vinc
 `eficiencia_etapa_aproximacao`, `eficiencia_sem_carga_horaria`,
 `indicadores_oficiais_inep`), cópia literal do contrato de serving.
 
-A razão por etapa (`_aprox`, aproximação que conta o docente em cada etapa em
-que leciona) **não é exposta** nesta rota; `prof`, `eja` e `esp` não têm razão
-alunos-docente. Política de produto: os indicadores de eficiência servem para
+Bloco (d) — razão alunos/docente **aproximada** por etapa
+(`fato_escola_etapa_ano`, card `t_fb487c9d`), pass-through do serving (sem
+recalcular nem arredondar): para cada etapa de `{creche, pre, fund_ai,
+fund_af, med}`, o valor `razao_alunos_docente_aprox_<etapa>` (`FLOAT | null`),
+a flag `tem_razao_alunos_docente_aprox_<etapa>` (`bool | null`) e as 4 flags D3
+mutuamente exclusivas com a mesma precedência do bloco (a) —
+`is_razao_alunos_docente_aprox_<etapa>_missing` →
+`..._nao_aplicavel` → `..._inconsistente` → `..._abaixo_porte`.
+
+- É **aproximação**: o docente que leciona em várias etapas é contado em cada
+  uma (nota `eficiencia_etapa_aproximacao` em `meta.definicoes`); `prof`, `eja`
+  e `esp` não têm razão alunos-docente.
+- `NULL` ≠ `0` (R2): ausência é `null` e vem sempre acompanhada da flag real;
+  só com as 4 flags falsas/nulas e valor não nulo há número. `bas` continua em
+  `razao_alunos_docente` (razão exata por vínculo), inalterado.
+- Os campos são preenchidos no **ano de referência** da resposta (o `ano`
+  pedido ou o mais recente da série quando `ano` é omitido). A leitura é por
+  escola × ano — a tabela é particionada por `nu_ano_censo` e uma partição
+  custa ~218 MB —, uma consulta por requisição; itens de outros anos da série
+  ficam com os 30 campos `null` (ano não consultado), nunca `false`/`0`.
+  `meta.fonte.tabela` segue `mart_escola_indicadores` (a fonte do item).
+
+Política de produto: os indicadores de eficiência servem para
 comparar concorrentes e qualificar oportunidades — **não ranquear escola individual**
 (não considera carga horária: mede intensidade de pessoal, não qualidade).
 
@@ -747,6 +767,16 @@ impedem ler a razão da POF como indicador municipal.
     (decisão 8) traduz `INT64 → INTEGER` e o campo é declarado `int | None`
     (`INTEGER`), como os demais contadores — sem conversão de valor nem
     mudança no contrato de dados.
+22. **Razão por etapa aproximada, sem rota nova** (`t_fb487c9d`). Os 30 campos
+    flat por etapa (`razao_alunos_docente_aprox_<etapa>`, `tem_*` e as 4 flags
+    D3) entram em `/v1/schools/{co_entidade}/indicators` a partir de
+    `fato_escola_etapa_ano`, com projeção mínima derivada de
+    `EXPECTED_COLUMNS` (9 das 43 colunas — projetar todas passa do teto de
+    256 MB). A consulta é sempre por ano (`co_entidade` + `nu_ano_censo` + as 5
+    etapas fixas): sem `ano` na query vale o ano de referência da resposta e os
+    demais itens da série ficam com esses campos `null` (ano não consultado).
+    `fato_escola_etapa_ano` entra no `expected_schema.py` (validação de startup
+    fail-closed). `bas` continua vindo de `mart_escola_indicadores`, inalterado.
 
 ## Custo por consulta (dry-run contra `panorama-escola-staging`, sem faturamento)
 
@@ -761,6 +791,7 @@ impedem ler a razão da POF como indicador municipal.
 | `mantenedora_share` (`ano` + `etapa`) | **25,2 MB** (25 185 335 bytes) |
 | `rede_serie` / `rede_unidades` (`/v1/mantenedoras/{cnpj_raiz}/resumo`, `V7-D R1`) | **31 457 280 bytes faturados cada** (10 053 781 / 6 095 091 / 10 672 067 / 5 709 987 processados; vista = 62 914 560 faturados) — jobs reais `--nouse_cache` de 17/12/2026 |
 | `indicators` (runtime, 82 colunas) | **15 910 375 bytes** (15,9 MB) — medido em 2026-12-15 (card `t_517adc32`); baseline runtime 14 549 471 bytes (44 colunas) |
+| `school_etapa_razao` (`fato_escola_etapa_ano`, 9 colunas, escola × ano) | **218 406 865 bytes** (218,4 MB) — `--dry_run` de 2026-12-20 (card `t_fb487c9d`), teto 268 435 456 bytes; sem o filtro de `nu_ano_censo` o scan é ~1,56 GB e estoura o teto |
 | `school_evolution` (`mart_escola`, 9 colunas) | **19 106 592 bytes** (19,1 MB) |
 | `market` (runtime) | **2 503 989 bytes** (2,5 MB) — medido em 2026-12-17 (card `t_f9b7b7d0`); `market_concentration` no mesmo dry-run = 4 630 469 bytes |
 | `competidores` | 14,6 MB |
@@ -807,6 +838,19 @@ template legado, não o runtime) e `market` em 2026-12-17 (card `t_f9b7b7d0`),
 **2 503 989 bytes** — `market_concentration` no mesmo dry-run deu
 **4 630 469 bytes**. O `indicators` fica abaixo do gatilho de 40 MiB
 (`41 943 040` bytes) e o `market` abaixo do teto de 32 MiB (`33 554 432` bytes).
+
+`school_etapa_razao` (razão aproximada por etapa, card `t_fb487c9d`) foi medido
+no `dry_run_templates.py` de 2026-12-20 com `co_entidade = 31000000` e
+`nu_ano_censo = 2025`: **218 406 865 bytes** (218,4 MB), abaixo do teto global
+de 256 MB (`268 435 456` bytes) e do gatilho de revisão de 192 MB já superado
+pelo detalhe da escola. A view é particionada por `nu_ano_censo`: o filtro de
+ano é obrigatório — sem ele o dry-run fica em ~1,56 GB e o job falha no teto
+(`queries.school_etapa_razao` não tem forma sem `ano`). Variantes medidas no
+mesmo dry-run: só `co_entidade` + `ano` = 176 978 377 bytes (a coluna
+`co_entidade` domina o scan da partição), valor único = 181 938 601 bytes e a
+projeção de 9 colunas = 218 406 865 bytes; restringir a `etapa` não muda o
+custo (não há clusterização por etapa). Por isso a consulta é **uma por
+requisição**, no ano de referência da resposta.
 
 ### Custo medido do `/location` (card `t_b721d810`)
 

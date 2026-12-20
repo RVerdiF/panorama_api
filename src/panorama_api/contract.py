@@ -56,6 +56,18 @@ ETAPAS: Final[tuple[Etapa, ...]] = (
 #: Etapas cujo `of_<etapa>` existe em `dim_escola`/`mart_escola`.
 OFERTA_ETAPAS: Final[tuple[Etapa, ...]] = ETAPAS
 
+#: Etapas com razão alunos/docente **aproximada** (`fato_escola_etapa_ano`):
+#: creche, pré-escola, fund. I, fund. II e médio. `prof`/`eja` e `esp` não têm
+#: razão (por isso não entram na leitura por etapa); `bas` é a razão exata de
+#: `mart_escola_indicadores` e não muda.
+ETAPAS_RAZAO_APROX: Final[tuple[str, ...]] = (
+    "creche",
+    "pre",
+    "fund_ai",
+    "fund_af",
+    "med",
+)
+
 EntidadeTipo = Literal["escola", "mantenedora"]
 ENTIDADES_TIPO: Final[tuple[EntidadeTipo, ...]] = ("escola", "mantenedora")
 
