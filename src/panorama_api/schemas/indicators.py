@@ -247,6 +247,127 @@ class IndicatorItem(BaseModel):
         description="TRUE = DSU ausente/suprimido no arquivo oficial no ensino médio; FALSE = presente."
     )
 
+    # -- razão alunos/docente APROXIMADA por etapa (`fato_escola_etapa_ano`) --
+    # Pass-through do serving (sem aritmética): valor + `tem_*` + as 4 flags D3
+    # exclusivas por etapa de `_ETAPAS_RAZAO_APROX`. Por etapa é aproximação (o
+    # docente que leciona em várias etapas é contado em cada uma; nota
+    # `eficiencia_etapa_aproximacao` em `meta.definicoes`). Preenchidos para o
+    # ano de referência da resposta (`ano` pedido ou o mais recente da série);
+    # nos demais anos da série ficam `null` (ano não consultado — a leitura é
+    # por ano e custa ~218 MB). `bas` continua com a razão exata acima.
+    razao_alunos_docente_aprox_creche: float | None = Field(
+        description=(
+            "Razão alunos/docente aproximada (creche) — `fato_escola_etapa_ano."
+            "razao_alunos_docente_aprox`, pass-through. Aproximação: o docente de "
+            "várias etapas conta em cada uma. NULL quando ausente/flag D3; nunca 0."
+        )
+    )
+    tem_razao_alunos_docente_aprox_creche: bool | None = Field(
+        description="TRUE = creche tem indicador de razão no serving (`tem_razao_alunos_docente`); null = ano não consultado."
+    )
+    is_razao_alunos_docente_aprox_creche_missing: bool | None = Field(
+        description="TRUE = numerador ou denominador da razão da creche é NULL na fonte; razão NULL, nunca 0."
+    )
+    is_razao_alunos_docente_aprox_creche_nao_aplicavel: bool | None = Field(
+        description="TRUE = numerador e denominador são 0 (escola não oferta creche)."
+    )
+    is_razao_alunos_docente_aprox_creche_inconsistente: bool | None = Field(
+        description="TRUE = denominador 0 com numerador > 0 na creche; razão NULL, nunca 0."
+    )
+    is_razao_alunos_docente_aprox_creche_abaixo_porte: bool | None = Field(
+        description="TRUE = matrícula da creche abaixo do porte mínimo (10)."
+    )
+    razao_alunos_docente_aprox_pre: float | None = Field(
+        description=(
+            "Razão alunos/docente aproximada (pré-escola) — `fato_escola_etapa_ano."
+            "razao_alunos_docente_aprox`, pass-through. Aproximação: o docente de "
+            "várias etapas conta em cada uma. NULL quando ausente/flag D3; nunca 0."
+        )
+    )
+    tem_razao_alunos_docente_aprox_pre: bool | None = Field(
+        description="TRUE = pré-escola tem indicador de razão no serving (`tem_razao_alunos_docente`); null = ano não consultado."
+    )
+    is_razao_alunos_docente_aprox_pre_missing: bool | None = Field(
+        description="TRUE = numerador ou denominador da razão da pré-escola é NULL na fonte; razão NULL, nunca 0."
+    )
+    is_razao_alunos_docente_aprox_pre_nao_aplicavel: bool | None = Field(
+        description="TRUE = numerador e denominador são 0 (escola não oferta pré-escola)."
+    )
+    is_razao_alunos_docente_aprox_pre_inconsistente: bool | None = Field(
+        description="TRUE = denominador 0 com numerador > 0 na pré-escola; razão NULL, nunca 0."
+    )
+    is_razao_alunos_docente_aprox_pre_abaixo_porte: bool | None = Field(
+        description="TRUE = matrícula da pré-escola abaixo do porte mínimo (10)."
+    )
+    razao_alunos_docente_aprox_fund_ai: float | None = Field(
+        description=(
+            "Razão alunos/docente aproximada (fundamental anos iniciais) — "
+            "`fato_escola_etapa_ano.razao_alunos_docente_aprox`, pass-through. "
+            "Aproximação: o docente de várias etapas conta em cada uma. NULL "
+            "quando ausente/flag D3; nunca 0."
+        )
+    )
+    tem_razao_alunos_docente_aprox_fund_ai: bool | None = Field(
+        description="TRUE = fundamental anos iniciais tem indicador de razão no serving (`tem_razao_alunos_docente`); null = ano não consultado."
+    )
+    is_razao_alunos_docente_aprox_fund_ai_missing: bool | None = Field(
+        description="TRUE = numerador ou denominador da razão do fund_ai é NULL na fonte; razão NULL, nunca 0."
+    )
+    is_razao_alunos_docente_aprox_fund_ai_nao_aplicavel: bool | None = Field(
+        description="TRUE = numerador e denominador são 0 (escola não oferta fundamental anos iniciais)."
+    )
+    is_razao_alunos_docente_aprox_fund_ai_inconsistente: bool | None = Field(
+        description="TRUE = denominador 0 com numerador > 0 no fund_ai; razão NULL, nunca 0."
+    )
+    is_razao_alunos_docente_aprox_fund_ai_abaixo_porte: bool | None = Field(
+        description="TRUE = matrícula do fund_ai abaixo do porte mínimo (10)."
+    )
+    razao_alunos_docente_aprox_fund_af: float | None = Field(
+        description=(
+            "Razão alunos/docente aproximada (fundamental anos finais) — "
+            "`fato_escola_etapa_ano.razao_alunos_docente_aprox`, pass-through. "
+            "Aproximação: o docente de várias etapas conta em cada uma. NULL "
+            "quando ausente/flag D3; nunca 0."
+        )
+    )
+    tem_razao_alunos_docente_aprox_fund_af: bool | None = Field(
+        description="TRUE = fundamental anos finais tem indicador de razão no serving (`tem_razao_alunos_docente`); null = ano não consultado."
+    )
+    is_razao_alunos_docente_aprox_fund_af_missing: bool | None = Field(
+        description="TRUE = numerador ou denominador da razão do fund_af é NULL na fonte; razão NULL, nunca 0."
+    )
+    is_razao_alunos_docente_aprox_fund_af_nao_aplicavel: bool | None = Field(
+        description="TRUE = numerador e denominador são 0 (escola não oferta fundamental anos finais)."
+    )
+    is_razao_alunos_docente_aprox_fund_af_inconsistente: bool | None = Field(
+        description="TRUE = denominador 0 com numerador > 0 no fund_af; razão NULL, nunca 0."
+    )
+    is_razao_alunos_docente_aprox_fund_af_abaixo_porte: bool | None = Field(
+        description="TRUE = matrícula do fund_af abaixo do porte mínimo (10)."
+    )
+    razao_alunos_docente_aprox_med: float | None = Field(
+        description=(
+            "Razão alunos/docente aproximada (ensino médio) — `fato_escola_etapa_ano."
+            "razao_alunos_docente_aprox`, pass-through. Aproximação: o docente de "
+            "várias etapas conta em cada uma. NULL quando ausente/flag D3; nunca 0."
+        )
+    )
+    tem_razao_alunos_docente_aprox_med: bool | None = Field(
+        description="TRUE = ensino médio tem indicador de razão no serving (`tem_razao_alunos_docente`); null = ano não consultado."
+    )
+    is_razao_alunos_docente_aprox_med_missing: bool | None = Field(
+        description="TRUE = numerador ou denominador da razão do ensino médio é NULL na fonte; razão NULL, nunca 0."
+    )
+    is_razao_alunos_docente_aprox_med_nao_aplicavel: bool | None = Field(
+        description="TRUE = numerador e denominador são 0 (escola não oferta ensino médio)."
+    )
+    is_razao_alunos_docente_aprox_med_inconsistente: bool | None = Field(
+        description="TRUE = denominador 0 com numerador > 0 no ensino médio; razão NULL, nunca 0."
+    )
+    is_razao_alunos_docente_aprox_med_abaixo_porte: bool | None = Field(
+        description="TRUE = matrícula do ensino médio abaixo do porte mínimo (10)."
+    )
+
     competicao: Competicao | None = Field(
         default=None,
         description=(

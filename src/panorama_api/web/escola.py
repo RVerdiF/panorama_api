@@ -60,7 +60,11 @@ from panorama_api.web.conteudo import (
     MOTIVO_RAZAO_BAS_MISSING,
     MOTIVO_RAZAO_BAS_NAO_APLICAVEL,
     MOTIVO_RAZAO_BAS_VALOR,
-    MOTIVO_RAZAO_ETAPA_SEM_DADO,
+    MOTIVO_RAZAO_ETAPA_ABAIXO_PORTE,
+    MOTIVO_RAZAO_ETAPA_INCONSISTENTE,
+    MOTIVO_RAZAO_ETAPA_MISSING,
+    MOTIVO_RAZAO_ETAPA_NAO_APLICAVEL,
+    MOTIVO_RAZAO_ETAPA_VALOR,
     MOTIVO_SECAO_COMPETIDORES,
     MOTIVO_SECAO_ESCOLA_INATIVA,
     MOTIVO_SECAO_ESCOLA_PUBLICA,
@@ -575,11 +579,13 @@ def contexto_concorrencia_na_ficha(
 # -- eficiência por etapa (V9-E2 `t_93b90712`) --------------------------------
 #
 # Tudo sai do MESMO `IndicatorItem` já consultado por E1 (`/indicators`): nenhuma
-# consulta nova, nenhum número inventado. ATU/HAD/DSU são valores oficiais do
-# INEP por etapa; a razão alunos/docente só é publicada para o total BAS (a
-# razão por etapa está fora da v1 — lacuna medida, estado `sem-dado` com o
-# motivo fixo). Ausência nunca vira zero: cada célula carrega estado + marca +
-# motivo no `title`, no markup do `celulaEscolar` do protótipo.
+# consulta nova no web, nenhum número inventado. ATU/HAD/DSU são valores oficiais
+# do INEP por etapa; a razão alunos/docente sai exata para o total BAS e
+# **aproximada** por etapa (`fato_escola_etapa_ano`, pass-through do serving no
+# mesmo item — o docente que leciona em várias etapas é contado em cada uma,
+# nota `eficiencia_etapa_aproximacao`). Ausência nunca vira zero: cada célula
+# carrega estado + marca + motivo no `title`, no markup do `celulaEscolar` do
+# protótipo.
 
 
 def _fmt_medida(valor: float, casas: int = 1, sufixo: str = "") -> str:
@@ -641,6 +647,47 @@ def _celula_razao_bas(item: IndicatorItem) -> dict[str, Any]:
     return _celula_valor(_fmt_medida(valor, 2), motivo=MOTIVO_RAZAO_BAS_VALOR)
 
 
+def _celula_razao_etapa(item: IndicatorItem, etapa: str) -> dict[str, Any]:
+    """Razão alunos/docente **aproximada** da etapa: mesma precedência do BAS.
+
+    Ordem: sem dado → não se aplica → inconsistente → abaixo do porte → valor
+    (2 casas). Só o valor publicado vira número; `null` nunca vira `0`. O nome
+    da flag de origem (`..._aprox_<etapa>_<sufixo>`) viaja no `title`.
+    """
+    valor = getattr(item, f"razao_alunos_docente_aprox_{etapa}", None)
+    if getattr(item, f"is_razao_alunos_docente_aprox_{etapa}_missing", None) is True:
+        return _celula_ausencia(
+            "sem-dado", motivo=MOTIVO_RAZAO_ETAPA_MISSING.format(etapa=etapa)
+        )
+    if (
+        getattr(item, f"is_razao_alunos_docente_aprox_{etapa}_nao_aplicavel", None)
+        is True
+    ):
+        return _celula_ausencia(
+            "nao-aplicavel",
+            motivo=MOTIVO_RAZAO_ETAPA_NAO_APLICAVEL.format(etapa=etapa),
+        )
+    if (
+        getattr(item, f"is_razao_alunos_docente_aprox_{etapa}_inconsistente", None)
+        is True
+    ):
+        return _celula_ausencia(
+            "inconsistente",
+            motivo=MOTIVO_RAZAO_ETAPA_INCONSISTENTE.format(etapa=etapa),
+        )
+    if (
+        getattr(item, f"is_razao_alunos_docente_aprox_{etapa}_abaixo_porte", None)
+        is True
+    ):
+        return _celula_ausencia(
+            "abaixo-porte",
+            motivo=MOTIVO_RAZAO_ETAPA_ABAIXO_PORTE.format(etapa=etapa),
+        )
+    if valor is None:
+        return _celula_ausencia("sem-dado", motivo=MOTIVO_EFICIENCIA_VALOR_AUSENTE)
+    return _celula_valor(_fmt_medida(valor, 2), motivo=MOTIVO_RAZAO_ETAPA_VALOR)
+
+
 def _presenca_eficiencia(item: IndicatorItem) -> list[dict[str, Any]]:
     """Presença tri-estado dos indicadores oficiais (`possui_atu/had/dsu`)."""
     itens: list[dict[str, Any]] = []
@@ -690,11 +737,10 @@ def _linha_eficiencia(
             f"is_dsu_pct_docentes_superior_{chave}_missing",
             sufixo="%",
         )
-        # Lacuna medida: `/indicators` não serve a razão por etapa e a v1 não
-        # publica `fato_escola_etapa_ano`; não calcular, não consultar.
-        razao = _celula_ausencia(
-            "sem-dado", motivo=MOTIVO_RAZAO_ETAPA_SEM_DADO
-        )
+        # Razão alunos/docente por etapa: aproximação (o docente que leciona em
+        # várias etapas é contado em cada uma), pass-through de
+        # `fato_escola_etapa_ano` no próprio item do `/indicators`.
+        razao = _celula_razao_etapa(item, chave)
     return {
         "chave": chave,
         "rotulo": rotulo,

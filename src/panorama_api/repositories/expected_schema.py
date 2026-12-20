@@ -434,9 +434,28 @@ _DIM_RAZAO_EDUCACAO: Final[dict[str, str]] = {
     "sha256_microdados_membro": STRING,
 }
 
+#: `fato_escola_etapa_ano` (grão escola × ano × etapa): só as colunas que a
+#: razão por etapa (`GET /v1/schools/{co_entidade}/indicators`) usa — valor
+#: aproximado (`razao_alunos_docente_aprox`, NULL em `bas`), a flag `tem_*` e as
+#: 4 flags D3 exclusivas. A view tem 43 colunas; projetar todas infla o custo
+#: (o teto por consulta é 256 MB) e não há uso para as demais. Tipos conferidos
+#: no `INFORMATION_SCHEMA` de `panorama-escola-staging.panorama_serving`.
+_FATO_ESCOLA_ETAPA_ANO: Final[dict[str, str]] = {
+    "nu_ano_censo": INTEGER,
+    "co_entidade": STRING,
+    "etapa": STRING,
+    "razao_alunos_docente_aprox": FLOAT,
+    "tem_razao_alunos_docente": BOOLEAN,
+    "is_razao_alunos_docente_missing": BOOLEAN,
+    "is_razao_alunos_docente_nao_aplicavel": BOOLEAN,
+    "is_razao_alunos_docente_inconsistente": BOOLEAN,
+    "is_razao_alunos_docente_abaixo_porte": BOOLEAN,
+}
+
 #: tabela -> {coluna: tipo}. Só tabelas usadas pela v1.
 EXPECTED_COLUMNS: Final[dict[str, dict[str, str]]] = {
     "dim_escola": _DIM_ESCOLA,
+    "fato_escola_etapa_ano": _FATO_ESCOLA_ETAPA_ANO,
     "dim_escola_geolocalizacao": _DIM_ESCOLA_GEOLOCALIZACAO,
     "dim_geografia": _DIM_GEOGRAFIA,
     "dim_mantenedora": _DIM_MANTENEDORA,

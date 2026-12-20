@@ -206,12 +206,30 @@ MOTIVO_RAZAO_BAS_ABAIXO_PORTE = (
     "is_razao_alunos_docente_abaixo_porte — matrícula da etapa abaixo do porte "
     "mínimo (10)."
 )
-#: Lacuna medida (V9-E2): `/indicators` só publica `razao_alunos_docente` (BAS);
-#: a razão por etapa (`fato_escola_etapa_ano.razao_alunos_docente_aprox`) está
-#: fora da v1 e a consulta direta à tabela (1,55 GB) excede o teto de 256 MB.
-MOTIVO_RAZAO_ETAPA_SEM_DADO = (
-    "razão por etapa não é publicada pelo contrato atual "
-    "(fato_escola_etapa_ano fora da v1)"
+#: Razão alunos/docente **aproximada** por etapa (`fato_escola_etapa_ano`):
+#: o valor e a ausência seguem as mesmas 4 flags D3 exclusivas do BAS (mesma
+#: precedência); o nome da flag de origem vai no `title` com a etapa (ex.:
+#: `is_razao_alunos_docente_aprox_creche_missing`).
+MOTIVO_RAZAO_ETAPA_VALOR = (
+    "Matrícula da etapa ÷ docentes da etapa — razão aproximada "
+    "(eficiencia_etapa_aproximacao: o docente que leciona em várias etapas é "
+    "contado em cada uma)."
+)
+MOTIVO_RAZAO_ETAPA_MISSING = (
+    "is_razao_alunos_docente_aprox_{etapa}_missing — numerador ou denominador "
+    "ausente na fonte."
+)
+MOTIVO_RAZAO_ETAPA_NAO_APLICAVEL = (
+    "is_razao_alunos_docente_aprox_{etapa}_nao_aplicavel — escola não oferta a "
+    "etapa (0 ÷ 0)."
+)
+MOTIVO_RAZAO_ETAPA_INCONSISTENTE = (
+    "is_razao_alunos_docente_aprox_{etapa}_inconsistente — denominador 0 com "
+    "numerador maior que 0."
+)
+MOTIVO_RAZAO_ETAPA_ABAIXO_PORTE = (
+    "is_razao_alunos_docente_aprox_{etapa}_abaixo_porte — matrícula da etapa "
+    "abaixo do porte mínimo (10)."
 )
 #: Linha de orientação por âncoras dentro da própria página (sem JS).
 TEXTO_NESTA_PAGINA = "Nesta página:"
@@ -481,7 +499,11 @@ __all__ = [
     "MOTIVO_RAZAO_BAS_MISSING",
     "MOTIVO_RAZAO_BAS_NAO_APLICAVEL",
     "MOTIVO_RAZAO_BAS_VALOR",
-    "MOTIVO_RAZAO_ETAPA_SEM_DADO",
+    "MOTIVO_RAZAO_ETAPA_ABAIXO_PORTE",
+    "MOTIVO_RAZAO_ETAPA_INCONSISTENTE",
+    "MOTIVO_RAZAO_ETAPA_MISSING",
+    "MOTIVO_RAZAO_ETAPA_NAO_APLICAVEL",
+    "MOTIVO_RAZAO_ETAPA_VALOR",
     "MOTIVO_RAZAO_AGREGADA_NAO_APLICAVEL",
     "MOTIVO_RAZAO_AGREGADA_SEM_DADO",
     "MOTIVO_RAZAO_AGREGADA_VALOR",

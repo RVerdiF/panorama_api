@@ -11,10 +11,14 @@ rede/BigQuery) contra os critérios binários do card:
   ``sem-dado`` com a flag no ``title`` — nunca 0;
 * linha BAS com ATU/HAD/DSU ``nao-aplicavel`` e razão com as 4 flags exclusivas
   na precedência sem-dado → não-aplicavel → inconsistente → abaixo-porte;
-* razão por etapa nas 5 células ``sem-dado`` com o ``title`` fixo (lacuna
-  medida: ``fato_escola_etapa_ano`` fora da v1) — sem consulta nova;
+* razão por etapa nas 5 células com o valor aproximado de
+  `fato_escola_etapa_ano` (pass-through no mesmo item do `/indicators`), no
+  formato 2 casas e com o `title` da aproximação; creche sem oferta vira
+  `nao-aplicavel` pela flag, e as 4 flags D3 exclusivas seguem a mesma
+  precedência do BAS;
 * pública/inativa: seção só com "não se aplica", sem ``get_school_indicators``;
-* privada ativa mantém exatamente as 3 leituras de E1;
+* privada ativa mantém as leituras de E1 + `get_school_etapa_razao` (uma
+  consulta por render, no ano de referência) sem chamada nova de web;
 * ``SIGILO_AGREGADO`` em ``meta.avisos`` vira aviso visível na seção.
 """
 
@@ -26,9 +30,18 @@ import pytest
 
 from panorama_api.schemas.common import Fonte, Meta
 from panorama_api.schemas.indicators import Indicators, IndicatorsResponse
-from panorama_api.web.conteudo import MOTIVO_RAZAO_ETAPA_SEM_DADO, traduzir_aviso
+from panorama_api.web.conteudo import (
+    MOTIVO_EFICIENCIA_VALOR_AUSENTE,
+    MOTIVO_RAZAO_ETAPA_ABAIXO_PORTE,
+    MOTIVO_RAZAO_ETAPA_INCONSISTENTE,
+    MOTIVO_RAZAO_ETAPA_MISSING,
+    MOTIVO_RAZAO_ETAPA_NAO_APLICAVEL,
+    MOTIVO_RAZAO_ETAPA_VALOR,
+    traduzir_aviso,
+)
 from tests.unit.conftest import (
     competidor_row,
+    etapa_razao_row,
     evolution_row,
     history_row,
     indicator_row,
@@ -417,27 +430,123 @@ def test_razao_bas_flags_exclusivas_respeitam_a_precedencia(
     assert ">0" not in razao
 
 
-def test_razao_por_etapa_e_sem_dado_com_title_fixo_nos_cinco_niveis(client, repository):
+def test_razao_por_etapa_mostra_os_valores_aproximados_com_duas_casas(
+    client, repository
+):
     html = _ficha(client, repository, razao_alunos_docente=9.8)
 
-    esperado = (
-        '<span class="estado" data-estado="sem-dado" '
-        f'title="{MOTIVO_RAZAO_ETAPA_SEM_DADO}">'
-        '<span class="estado__marca" aria-hidden="true">∅</span>sem dado</span>'
+    # Creche sem oferta: `nao-aplicavel` pela flag, nunca "sem dado".
+    creche = _celulas(_linha(html, "Creche"))[3]
+    assert creche == (
+        '<span class="estado" data-estado="nao-aplicavel" '
+        f'title="{MOTIVO_RAZAO_ETAPA_NAO_APLICAVEL.format(etapa="creche")}">'
+        '<span class="estado__marca" aria-hidden="true">—</span>não se aplica</span>'
     )
-    assert MOTIVO_RAZAO_ETAPA_SEM_DADO == (
-        "razão por etapa não é publicada pelo contrato atual "
-        "(fato_escola_etapa_ano fora da v1)"
-    )
-    for rotulo in (
-        "Creche",
-        "Pré-escola",
-        "Ensino fundamental I",
-        "Ensino fundamental II",
-        "Ensino médio",
+    for rotulo, valor in (
+        ("Pré-escola", "6,91"),
+        ("Ensino fundamental I", "15,28"),
+        ("Ensino fundamental II", "20,25"),
+        ("Ensino médio", "18,14"),
     ):
         razao = _celulas(_linha(html, rotulo))[3]
-        assert razao == esperado, rotulo
+        assert razao == (
+            '<span class="estado" data-estado="valor" '
+            f'title="{MOTIVO_RAZAO_ETAPA_VALOR}">{valor}</span>'
+        ), rotulo
+    # O BAS continua com a razão exata, sem mudança.
+    assert "9,80" in _celulas(_linha(html, "Educação básica"))[3]
+
+
+@pytest.mark.parametrize(
+    ("flags", "valor", "estado", "motivo"),
+    [
+        (
+            {
+                "is_razao_alunos_docente_missing": True,
+                "is_razao_alunos_docente_nao_aplicavel": True,
+                "is_razao_alunos_docente_inconsistente": True,
+                "is_razao_alunos_docente_abaixo_porte": True,
+            },
+            None,
+            "sem-dado",
+            MOTIVO_RAZAO_ETAPA_MISSING.format(etapa="pre"),
+        ),
+        (
+            {
+                "is_razao_alunos_docente_missing": False,
+                "is_razao_alunos_docente_nao_aplicavel": True,
+                "is_razao_alunos_docente_inconsistente": True,
+                "is_razao_alunos_docente_abaixo_porte": True,
+            },
+            None,
+            "nao-aplicavel",
+            MOTIVO_RAZAO_ETAPA_NAO_APLICAVEL.format(etapa="pre"),
+        ),
+        (
+            {
+                "is_razao_alunos_docente_missing": False,
+                "is_razao_alunos_docente_nao_aplicavel": False,
+                "is_razao_alunos_docente_inconsistente": True,
+                "is_razao_alunos_docente_abaixo_porte": True,
+            },
+            None,
+            "inconsistente",
+            MOTIVO_RAZAO_ETAPA_INCONSISTENTE.format(etapa="pre"),
+        ),
+        (
+            {
+                "is_razao_alunos_docente_missing": False,
+                "is_razao_alunos_docente_nao_aplicavel": False,
+                "is_razao_alunos_docente_inconsistente": False,
+                "is_razao_alunos_docente_abaixo_porte": True,
+            },
+            None,
+            "abaixo-porte",
+            MOTIVO_RAZAO_ETAPA_ABAIXO_PORTE.format(etapa="pre"),
+        ),
+        (
+            {
+                "is_razao_alunos_docente_missing": False,
+                "is_razao_alunos_docente_nao_aplicavel": False,
+                "is_razao_alunos_docente_inconsistente": False,
+                "is_razao_alunos_docente_abaixo_porte": False,
+            },
+            None,
+            "sem-dado",
+            MOTIVO_EFICIENCIA_VALOR_AUSENTE,
+        ),
+    ],
+)
+def test_razao_etapa_flags_exclusivas_respeitam_a_precedencia(
+    client, repository, flags, valor, estado, motivo
+):
+    repository.etapa_razao = [
+        etapa_razao_row("pre", razao_alunos_docente_aprox=valor, **flags)
+    ]
+    html = _ficha(client, repository, razao_alunos_docente=9.8)
+    razao = _celulas(_linha(html, "Pré-escola"))[3]
+
+    assert f'data-estado="{estado}"' in razao
+    assert motivo in razao
+    if estado != "valor":
+        assert 'data-estado="valor"' not in razao
+    assert ">0<" not in razao
+
+
+def test_razao_etapa_sem_linha_no_ano_vira_sem_dado_nunca_zero(client, repository):
+    # Sem linha para a etapa no ano de referência: ausência vira `sem dado` com
+    # o motivo de valor ausente — nunca 0 e nunca `False` inventado.
+    repository.etapa_razao = [etapa_razao_row("fund_ai")]
+    html = _ficha(client, repository, razao_alunos_docente=9.8)
+
+    pre = _celulas(_linha(html, "Pré-escola"))[3]
+    assert pre == (
+        f'<span class="estado" data-estado="sem-dado" '
+        f'title="{MOTIVO_EFICIENCIA_VALOR_AUSENTE}">'
+        '<span class="estado__marca" aria-hidden="true">∅</span>sem dado</span>'
+    )
+    fund_ai = _celulas(_linha(html, "Ensino fundamental I"))[3]
+    assert 'data-estado="valor"' in fund_ai and "15,28" in fund_ai
 
 
 # -- consultas e não privada/ativa --------------------------------------------
@@ -452,6 +561,7 @@ def test_privada_ativa_mantem_as_leituras_de_e1_mais_evolution_e_location(
         "get_school_history",
         "get_school_indicators",
         "get_school_competidores",
+        "get_school_etapa_razao",
         "get_school_evolution",
         "school_exists",
         "get_school_location",
@@ -555,7 +665,10 @@ def test_sigilo_agregado_vira_aviso_visivel_na_secao(client, repository, monkeyp
     import panorama_api.web.routes as routes
     from panorama_api.schemas.indicators import IndicatorItem
 
-    item = IndicatorItem(**indicator_row())
+    campos_etapa = {
+        nome: None for nome in IndicatorItem.model_fields if "_aprox_" in nome
+    }
+    item = IndicatorItem(**indicator_row(), **campos_etapa)
     resposta = IndicatorsResponse(
         data=Indicators(
             co_entidade="31000001",

@@ -322,6 +322,7 @@ def test_privada_ativa_mantem_sete_leituras_e_slot_sem_consulta(client, reposito
         "get_school_history",
         "get_school_indicators",
         "get_school_competidores",
+        "get_school_etapa_razao",
         "get_school_evolution",
         "school_exists",
         "get_school_location",

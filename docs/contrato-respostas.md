@@ -107,6 +107,7 @@ Duas coisas diferentes, com fontes diferentes:
 | matrícula escola×etapa (`fato_escola_etapa_ano`) | `qt_matricula` | `is_missing` |
 | rendimento (`fato_escola_ano`, `mart_escola`) | `tx_aprov_*`, `tx_reprov_*`, `tx_aband_*` | `is_tx_aprov_fund_t_missing`, `is_tx_reprov_fund_t_missing`, `is_tx_aband_fund_t_missing`, `is_tx_aprov_med_t_missing`, `is_tx_aprov_fund_ai_missing`, `is_tx_aprov_fund_af_missing` |
 | rendimento escola×etapa (`fato_escola_etapa_ano`) | `tx_rendimento_*` | `is_tx_rendimento_missing` + `tem_rendimento_mapeado` |
+| razão aproximada por etapa (`fato_escola_etapa_ano`) | `razao_alunos_docente_aprox_<etapa>` (`<etapa>` em `{creche, pre, fund_ai, fund_af, med}`) | `is_razao_alunos_docente_aprox_<etapa>_missing`, `..._nao_aplicavel`, `..._inconsistente`, `..._abaixo_porte` + `tem_razao_alunos_docente_aprox_<etapa>` (precedência `missing` → `nao_aplicavel` → `inconsistente` → `abaixo_porte`) |
 | oferta (`dim_escola`, `mart_escola`) | `of_<etapa>` tri-estado | `is_oferta_desconhecida` |
 | share / KPIs (`mart_market_share`, `mart_escola_indicadores`) | `share_privado_pct`, `share_total_pct`, `crescimento_yoy_pct` | `is_abaixo_porte` (ou ausência de ano anterior) |
 | mantenedora (`dim_escola`, `mart_escola`) | CNPJ da mantenedora | `is_cnpj_mantenedora_missing`, `is_cnpj_generic` |
@@ -116,6 +117,20 @@ Duas coisas diferentes, com fontes diferentes:
   declarado), `NULL` (desconhecido). A API expõe `oferta.<etapa>` como
   `true` / `false` / `null`. `is_oferta_desconhecida = true` **não** significa
   "sem oferta", e `null` não pode ser lido como `false`.
+- **Razão alunos/docente por etapa é aproximação**
+  (`/v1/schools/{co_entidade}/indicators`, card `t_fb487c9d`):
+  `razao_alunos_docente_aprox_<etapa>` é pass-through de
+  `fato_escola_etapa_ano.razao_alunos_docente_aprox` — o docente que leciona em
+  várias etapas é contado em cada uma (nota `eficiencia_etapa_aproximacao` em
+  `meta.definicoes`) — e a API não recalcula nem arredonda. `prof`/`eja`/`esp`
+  não têm razão alunos-docente; `bas` continua na razão exata
+  `razao_alunos_docente` (`mart_escola_indicadores`), inalterado. As 4 flags D3
+  são mutuamente exclusivas e seguem a mesma precedência do BAS
+  (`missing` → `nao_aplicavel` → `inconsistente` → `abaixo_porte`); ausência é
+  `null`, nunca `0`. Os campos valem para o **ano de referência** da resposta (o
+  `ano` pedido ou o mais recente da série): nos demais anos da série ficam
+  `null` (ano não consultado), nunca `false` — a leitura é por escola × ano
+  (~218 MB por partição, uma consulta por requisição).
 - **As flags de rendimento não são 1:1 com as taxas.** O mart publica 6 flags de
   rendimento; não existem `is_tx_reprov_fund_ai_missing`,
   `is_tx_aband_med_t_missing` etc. A API não inventa flag que o mart não tem.

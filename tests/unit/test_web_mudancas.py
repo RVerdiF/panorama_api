@@ -329,6 +329,7 @@ def test_privada_ativa_faz_seis_leituras_com_evolution_e_location_uma_vez(
         "get_school_history",
         "get_school_indicators",
         "get_school_competidores",
+        "get_school_etapa_razao",
         "get_school_evolution",
         "school_exists",
         "get_school_location",

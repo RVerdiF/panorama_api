@@ -535,6 +535,7 @@ def test_privada_ativa_faz_sete_leituras_e_publica_inativa_cinco(client, reposit
         "get_school_history",
         "get_school_indicators",
         "get_school_competidores",
+        "get_school_etapa_razao",
         "get_school_evolution",
         "school_exists",
         "get_school_location",
