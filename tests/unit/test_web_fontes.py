@@ -185,21 +185,28 @@ def test_referencias_relativas_do_prototipo_resolvem_para_hash_sem_404():
         assert len(re.findall(r"@font-face", css)) == 6, css.count("@font-face")
 
 
-def test_head_faz_preload_do_inter_400_com_crossorigin():
+def test_head_faz_preload_das_fontes_do_corpo_e_do_titulo_com_crossorigin():
     app = create_app(settings=_settings(), repository=FakeRepository())
     with TestClient(app) as cliente:
         html = cliente.get(INICIO, headers={"Accept-Encoding": "identity"}).text
 
     preload = re.findall(r"<link[^>]*rel=\"preload\"[^>]*>", html)
-    assert len(preload) == 1, preload
-    assert 'as="font"' in preload[0]
-    assert 'type="font/woff2"' in preload[0]
-    assert "crossorigin" in preload[0]
+    assert len(preload) == 2, preload
+    for tag in preload:
+        assert 'as="font"' in tag
+        assert 'type="font/woff2"' in tag
+        assert "crossorigin" in tag
+    # O corpo (Inter 400) e o título da landing (Source Serif 600, F0) — os dois
+    # com hash do registro, os dois antes de qualquer stylesheet.
     assert re.search(
         r'href="/app/static/[0-9a-f]{12}-inter-400\.woff2"', preload[0]
     ), preload[0]
-    # O preload vem antes do stylesheet: é o ponto de antecipar o corpo do texto.
+    assert re.search(
+        r'href="/app/static/[0-9a-f]{12}-source-serif-600\.woff2"', preload[1]
+    ), preload[1]
+    # O preload vem antes do stylesheet: é o ponto de antecipar o texto.
     assert html.index(preload[0]) < html.index('rel="stylesheet"')
+    assert html.index(preload[1]) < html.index('rel="stylesheet"')
 
 
 def test_html_nao_referencia_origem_externa():

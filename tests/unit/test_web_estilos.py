@@ -5,8 +5,10 @@ Card `t_e9a9df42` (achados C1, C6 e D2 do relatório de UI). O CSS não tem
 renderização testável aqui, mas os três invariantes que o card cobra são
 numéricos e vivem no arquivo:
 
-* borda de **controle** (input/select) com ≥3:1 sobre `#ffffff` — WCAG 1.4.11
-  para o limite visual do controle, separada da borda decorativa de cartão;
+* borda de **controle** (input/select) herda a regra do protótipo
+  (`.campo input, .campo select` → `--border`), sem redeclaração no `app-only`
+  (F0 `t_321d3d87`; o override `--muted` com ≥3:1 do card `t_e9a9df42` saiu
+  por divergir do design — ver o trade-off no teste);
 * `:hover` em `a` e `button` (affordance de ponteiro);
 * alvo de toque ≥44px nos campos e botões do formulário do SSR;
 * texto do painel do recorte da landing com ≥4,5:1 sobre o fundo `#eaf1f6`
@@ -101,15 +103,25 @@ def _contraste(cor_a: str, cor_b: str) -> float:
     return (la + 0.05) / (lb + 0.05)
 
 
-def test_borda_de_controle_tem_contraste_de_3_para_1_sobre_branco():
-    # A borda do controle é o token `--muted` (D1-a: zero literal no app-only),
-    # distinto do `--border` decorativo do cartão: resolve a var e mede.
-    regra = _regra(".campo select")
-    achado = re.search(r"border:\s*1px solid\s*var\(--([A-Za-z0-9-]+)\)", regra)
-    assert achado is not None, "borda do controle sem token var(--…)"
-    cor = _tokens()[achado.group(1)]
-
-    assert _contraste(cor, "#ffffff") >= CONTRASTE_MINIMO
+def test_borda_de_controle_vem_do_prototipo_sem_redeclaracao_no_app():
+    # F0 `t_321d3d87`: o app não redeclara a borda do controle. Vale a regra do
+    # protótipo (`.campo input, .campo select` → `border: 1px solid var(--border)`).
+    # O `app.css` antigo trocava por `--muted` (≥3:1 sobre branco, WCAG 1.4.11 —
+    # card `t_e9a9df42`), o que divergia do design; o protótipo fica intacto
+    # (`static/prototipo/*` byte a byte). `--border` sobre branco fica abaixo
+    # de 3:1: repor o invariante é decisão de token no `panorama-design`.
+    css = _css_total()
+    blocos = re.findall(r"(?m)^[^\n{}]*\.campo select[^{}]*\{([^}]*)\}", css)
+    assert blocos, "regra do controle ausente no CSS total"
+    bordas = [
+        token
+        for bloco in blocos
+        for token in re.findall(
+            r"border:\s*1px solid\s*var\(--([A-Za-z0-9-]+)\)", bloco
+        )
+    ]
+    assert bordas == ["border"], bordas
+    assert "border: 1px solid var(--muted)" not in CSS.read_text(encoding="utf-8")
 
 
 def test_hover_em_link_botao_e_paginacao():

@@ -214,10 +214,18 @@ def test_copy_das_secoes_e_literal():
         "Não chama retenção de evasão.",
         "Não compara estados.",
         "Comece pelo município. Ou pela escola que você já tem em mente.",
-        "Cinco telas navegáveis, sem backend. Leva menos de dois minutos "
-        "para chegar ao primeiro número.",
+        "Os números vêm do Censo Escolar (INEP), organizados ano a ano. "
+        "Leva menos de dois minutos para chegar ao primeiro número.",
     ):
         assert frase in plano, frase
+    # Copy de protótipo saiu do texto visível (F0 `t_321d3d87`).
+    for frase_de_prototipo in (
+        "Abrir protótipo",
+        "Explorar o protótipo",
+        "sem backend",
+        "Protótipo de avaliação",
+    ):
+        assert frase_de_prototipo not in plano, frase_de_prototipo
 
 
 def test_valores_vem_do_repositorio():
@@ -397,7 +405,11 @@ def test_ctas_do_hero_e_do_fecho_apontam_para_o_app():
     assert 'href="/app/" data-od-id="hero-cta"' in html
     assert 'href="/app/escolas/31005371"' in html
     assert 'href="/app/" data-od-id="fecho-cta"' in html
-    assert 'href="/">Ver o sumário das telas</a>' in html
+    # F0 `t_321d3d87`: o fecho tem um só CTA ("Explorar o Panorama"); o
+    # "Ver o sumário das telas" apontava para `/` (não existe sumário em
+    # produção) e saiu junto com o texto de protótipo.
+    assert "Ver o sumário das telas" not in html
+    assert "Explorar o Panorama" in html
 
 
 def test_capitulos_apontam_para_as_rotas_do_app():
@@ -412,9 +424,18 @@ def test_capitulos_apontam_para_as_rotas_do_app():
 def test_rodape_aponta_para_as_rotas_do_app():
     html, _ = _pagina()
 
-    for href in ("/app/", "/app/mercados/", "/app/mercados/3106200",
-                 "/app/metodologia", 'href="/">Sumário</a>'):
+    # F0 `t_321d3d87`: "Redes" aponta ao índice de redes (`href_redes`), não
+    # mais à metodologia; "Mercado" (fixo em 3106200, já coberto por
+    # "Municípios") e "Sumário" (auto-link para `/`) saíram.
+    for href in ("/app/", "/app/mercados/", "/app/redes/"):
         assert href in html, href
+    assert '<a href="/app/redes/">Redes</a>' in html
+    assert '<a href="/app/metodologia">Redes</a>' not in html
+    assert ">Sumário</a>" not in html
+    assert ">Mercado</a>" not in html
+    # Só a marca (topo e rodapé) aponta para `/`; nenhum auto-link de conteúdo.
+    assert '<a href="/"' not in html
+    assert html.count('<a class="marca" href="/"') == 2
 
 
 def test_marquise_duplica_a_sequencia_e_e_decorativa():

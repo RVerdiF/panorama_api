@@ -5,11 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block titulo %}Panorama Escola{% endblock %}</title>
   <meta name="description" content="Panorama Escola — matrículas, oferta e mercado da educação básica em Minas Gerais (Censo Escolar/INEP).">
-  {# Inter 400 é a fonte do corpo de texto: sem o preload ela só começa a baixar
-     depois que o CSS é parseado (card V1 `t_423aa547`). `crossorigin` é
-     obrigatório para o preload de fonte bater com a requisição do `@font-face`,
-     mesmo na própria origem. A URL tem hash, como todo asset do front. #}
+  {# Inter 400 é a fonte do corpo de texto e Source Serif 600 é a do H1 da
+     landing: sem o preload elas só começam a baixar depois que o CSS é
+     parseado (card V1 `t_423aa547`; F0 `t_321d3d87` acrescentou a do título).
+     `crossorigin` é obrigatório para o preload de fonte bater com a requisição
+     do `@font-face`, mesmo na própria origem. As URLs têm hash, como todo
+     asset do front. #}
   <link rel="preload" href="{{ fonte_corpo_url }}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{ fonte_titulo_url }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ css_prototipo_url }}">
   <link rel="stylesheet" href="{{ css_prototipo_telas_url }}">
   {# Stylesheet por página (card `t_891eee10`): o app-only de uma tela entra
