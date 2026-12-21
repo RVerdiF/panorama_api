@@ -216,7 +216,7 @@ def test_escola_ver_todas_aponta_direto_para_a_ancora(client_links):
     """V4-L: sem cadeia de redirect — o href já é `…/mercados/{co}#escolas`."""
     html = _html(client_links.get(ESCOLA))
 
-    assert f'<a class="botao botao--secundario" href="{MERCADO}#escolas">Ver todas no mercado</a>' in html
+    assert f'<a class="botao botao--secundario botao--compacto" href="{MERCADO}#escolas">Ver todas no mercado</a>' in html
     assert f"{MERCADO}/escolas" not in html
 
 

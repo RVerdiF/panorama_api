@@ -84,7 +84,7 @@ def test_comparar_submit_usa_botao_do_prototipo(cliente: TestClient):
     html = _get(cliente, COMPARAR, params={"escolas": ESCOLA})
 
     assert (
-        '<button class="botao botao--primario" type="submit">Buscar escola</button>'
+        '<button class="botao botao--primario botao--compacto" type="submit">Buscar escola</button>'
         in html
     )
     assert '<button type="submit">Buscar escola</button>' not in html

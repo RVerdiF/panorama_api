@@ -249,7 +249,7 @@ def test_seletor_tem_3_campos_e_posta_no_atalho(mercado_repo):
     assert '<select id="ano" name="ano">' in html
     assert '<select id="etapa" name="etapa">' in html
     assert '<select id="municipio" name="co_municipio">' in html
-    assert '<button type="submit" class="botao botao--primario">Ver mercado</button>' in html
+    assert '<button type="submit" class="botao botao--primario botao--compacto">Ver mercado</button>' in html
     # O recorte atual vem selecionado; a etapa lista as 9 do contrato.
     assert '<option value="2024" selected>' in html
     assert '<option value="med" selected>' in html
@@ -378,7 +378,7 @@ def test_escolas_paginacao_tem_anterior_e_proxima_com_ancora(mercado_repo):
     html = desescapar(_html(_client(mercado_repo).get(f"{MERCADO}?offset=10")))
 
     assert (
-        f'<a class="botao botao--secundario" href="{MERCADO}?ano=2025&etapa=bas#escolas"'
+        f'<a class="botao botao--secundario botao--compacto" href="{MERCADO}?ano=2025&etapa=bas#escolas"'
         ' rel="prev">Anterior</a>' in html
     )
     assert 'href="/app/mercados/3106200?ano=2025&etapa=bas&offset=20#escolas"' in html
@@ -389,7 +389,7 @@ def test_escolas_primeira_pagina_tem_anterior_indisponivel(mercado_repo):
     html = _html(_client(mercado_repo).get(MERCADO))
     nav = html.split('id="paginacao-share"')[-1].split("</nav>")[0]
 
-    assert '<span class="botao botao--secundario" aria-disabled="true">Anterior</span>' in nav
+    assert '<span class="botao botao--secundario botao--compacto" aria-disabled="true">Anterior</span>' in nav
     assert 'offset=10' in nav
 
 
@@ -410,7 +410,7 @@ def test_escolas_teto_de_1000_esconde_proxima_e_pede_outra_etapa(mercado_repo):
     assert "Mostrando 1001–1010" in secao
     # Sem link de próxima: só o botão desabilitado.
     assert 'rel="next"' not in secao
-    assert '<span class="botao botao--secundario" aria-disabled="true">Próxima</span>' in secao
+    assert '<span class="botao botao--secundario botao--compacto" aria-disabled="true">Próxima</span>' in secao
     # O aviso `refinar` não existe no protótipo (M11) — não volta ao HTML.
     assert "Limite de paginação atingido" not in secao
 

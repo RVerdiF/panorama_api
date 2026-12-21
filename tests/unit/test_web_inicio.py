@@ -345,7 +345,10 @@ def test_navbar_e_a_lnav_do_design():
         assert f'href="{href}"' in html, href
     for ancora in ("#instrumento", "#capitulos", "#metodo"):
         assert f'href="{ancora}"' not in html
-    assert '<a class="lnav__cta" href="/app/" data-od-id="nav-abrir-prototipo">' in html
+    assert (
+        '<a class="botao botao--secundario botao--header" href="/app/" '
+        'data-od-id="nav-abrir-prototipo">' in html
+    )
     assert "Explorar o Panorama" in html
     assert 'id="progresso"' in html
     assert 'class="lnav__progresso"' in html

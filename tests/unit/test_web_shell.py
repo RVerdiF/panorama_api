@@ -267,7 +267,7 @@ def test_cta_selo_e_progresso_sao_exclusivos_da_landing(
     header = _header(html)
 
     if nome == "landing":
-        assert 'class="lnav__cta"' in header
+        assert 'class="botao botao--secundario botao--header"' in header
         assert "Explorar o Panorama" in header
         assert 'href="/app/"' in header
         assert 'class="lnav__progresso"' in header
@@ -275,7 +275,7 @@ def test_cta_selo_e_progresso_sao_exclusivos_da_landing(
         assert 'class="selo-data"' not in html
         return
 
-    assert 'class="lnav__cta"' not in html, nome
+    assert 'class="botao botao--secundario botao--header"' not in html, nome
     assert 'class="lnav__progresso"' not in html, nome
     assert 'id="progresso"' not in html, nome
     assert "Explorar o Panorama" not in html, nome
