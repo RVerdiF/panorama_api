@@ -27,6 +27,10 @@ FONTE_BASE: Final = "Censo Escolar"
 FONTE_ORGAO_IBGE: Final = "IBGE"
 FONTE_BASE_CENSO_DEMOGRAFICO_2022: Final = "Censo Demográfico 2022"
 FONTE_BASE_POF: Final = "POF"
+#: `fonte` do ENEM por escola (`GET /v1/schools/{co_entidade}/enem`): a fonte é
+#: o microdado do ENEM (INEP), não o Censo Escolar — decisão 2 do card
+#: `t_1a065e57`. `orgao` continua `INEP`.
+FONTE_BASE_MICRODADOS_ENEM: Final = "microdados do ENEM"
 
 Etapa = Literal[
     "bas",
@@ -79,6 +83,10 @@ UNIVERSO_MUNICIPIOS_MG: Final = "municipios_mg"
 UNIVERSO_POF_BRASIL: Final = "pof_brasil"
 UNIVERSO_PRIVADAS_ATIVAS_MG: Final = "privadas_ativas_mg"
 UNIVERSO_ESCOLAS_ATIVAS_MG: Final = "escolas_ativas_mg"
+#: `meta.universo` do ENEM por escola (`mart_escola_resultado`): o recorte é
+#: mais estreito que `privadas_ativas_mg` — só privadas ativas **com ensino
+#: médio** em MG — e o card `t_1a065e57` fixa este literal (decisão 2).
+UNIVERSO_ESCOLAS_PRIVADAS_ATIVAS_EM_MG: Final = "escolas_privadas_ativas_em_mg"
 #: `meta.universo` do `GET /v1/meta`: a resposta não é recorte de escolas, ela
 #: descreve a **publicação** (`meta_publicacao`, 1 linha). Nenhum endpoint de
 #: dados usa este valor.

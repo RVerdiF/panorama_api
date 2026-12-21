@@ -198,6 +198,11 @@ class BigQueryServingRepository:
         sql, params = queries.school_competidores(self._fq, co_entidade=co_entidade)
         return self._run(sql, params, endpoint="school_competidores")
 
+    def get_school_enem(self, co_entidade: str) -> list[dict[str, Any]]:
+        """Resultado do ENEM por escola (`mart_escola_resultado`, 18 colunas)."""
+        sql, params = queries.school_enem(self._fq, co_entidade=co_entidade)
+        return self._run(sql, params, endpoint="school_enem")
+
     def school_exists(self, co_entidade: str) -> bool:
         """Existência em MG com projeção mínima — não reusa `get_school`.
 

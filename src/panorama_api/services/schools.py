@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Any, Mapping
+from typing import Any, Final, Mapping
 
 from panorama_api.config import Settings
 from panorama_api.contract import (
     DEFINICAO_RETENCAO,
     ETAPAS_RAZAO_APROX,
+    FONTE_BASE_MICRODADOS_ENEM,
     NOTAS_EFICIENCIA,
     UNIVERSO_ESCOLAS_MG,
+    UNIVERSO_ESCOLAS_PRIVADAS_ATIVAS_EM_MG,
     UNIVERSO_PRIVADAS_ATIVAS_MG,
 )
 from panorama_api.core.errors import ano_fora_do_contrato, not_found
@@ -20,6 +22,7 @@ from panorama_api.schemas.competitors import (
     CompetitorsResponse,
     CompetitorItem,
 )
+from panorama_api.schemas.enem import EnemItem, EnemResponse
 from panorama_api.schemas.indicators import (
     Competicao,
     IndicatorItem,
@@ -49,6 +52,51 @@ TABELA_INDICADORES = "mart_escola_indicadores"
 TABELA_COMPETIDORES = "mart_competidores"
 TABELA_GEOLOCALIZACAO = "dim_escola_geolocalizacao"
 TABELA_EVOLUCAO = "mart_escola"
+TABELA_ENEM = "mart_escola_resultado"
+
+#: Universo do ENEM por escola (privadas ativas **com ensino médio** em MG):
+#: escola fora dele recebe 404 com este texto no detalhe, como em `/competitors`.
+UNIVERSO_ENEM_DETALHE = (
+    "não pertence ao universo do ENEM (privadas ativas com ensino médio em MG)"
+)
+
+#: Definições semânticas obrigatórias de `meta.definicoes` (decisão 2 do card
+#: `t_1a065e57`): piso N ≥ 10; participante ≠ matriculado; ausência explícita ≠
+#: zero; cobertura 2024–2025. Nota estática **não** é aviso (`meta.avisos` fica
+#: vazio: não há condição dinâmica que gere código).
+ENEM_DEFINICOES: Final[dict[str, str]] = {
+    "piso_n_minimo": (
+        "A média de uma área só é publicada quando há pelo menos 10 "
+        "participantes no ano e 10 notas na área (piso N ≥ 10, aplicado no "
+        "mart e não reaplicado pela API). Com `qt_participantes` < 10 a linha "
+        "sai com `is_abaixo_n_minimo=true` e as médias `null`."
+    ),
+    "participante_nao_matriculado": (
+        "A média é dos participantes do ENEM da escola — quem faltou à prova "
+        "não entra. Participante ≠ aluno matriculado; a média é um retrato do "
+        "grupo que fez a prova, não índice de valor agregado nem medida de "
+        "qualidade de ensino."
+    ),
+    "ausencia_nao_e_zero": (
+        "`is_sem_participante_enem=true` indica ausência explícita de "
+        "participante no ano (`qt_participantes=0`, médias `null`): ausência "
+        "de participante nunca é nota zero, e ausência de dado em uma área "
+        "`null` significa menos de 10 notas na área. Nenhuma média ausente "
+        "vira 0."
+    ),
+    "cobertura": (
+        "Cobertura por escola: 2024 e 2025 apenas (antes disso o microdado do "
+        "ENEM não identifica a escola). Ano sem fonte não existe na tabela — "
+        "não é exibido como 'sem participante'. Só existem as linhas que a API "
+        "devolve: não se fabrica um ano ausente."
+    ),
+    "media_por_area": (
+        "As médias são por área — Ciências da Natureza (CN), Ciências Humanas "
+        "(CH), Linguagens (LC), Matemática (MT) e Redação —, com o valor e a "
+        "precisão publicados pelo mart. Não existe média geral composta e a "
+        "API não calcula nem arredonda."
+    ),
+}
 
 #: Definição obrigatória de `flg_oferta_mudou` (decisão D5 do card `A5`): a
 #: comparação de oferta ignora PROF e EJA na transição 2024→2025 (quebra
@@ -417,6 +465,87 @@ def school_competitors(
         ],
     )
     return CompetitorsResponse(data=data, meta=meta)
+
+
+def _enem_item(row: Mapping[str, Any]) -> EnemItem:
+    """Pass-through 1:1 das 18 colunas de `mart_escola_resultado`.
+
+    Nenhum cálculo e nenhum default: `NULL` continua `None` (`row.get`),
+    `qt_participantes = 0` continua `0` (zero observado), e os floats saem com
+    a precisão publicada — sem média geral composta e sem arredondamento.
+    """
+    return EnemItem(
+        nu_ano_censo=row["nu_ano_censo"],
+        co_entidade=row["co_entidade"],
+        sg_uf=row.get("sg_uf"),
+        co_municipio=row.get("co_municipio"),
+        no_entidade=row.get("no_entidade"),
+        qt_participantes=row.get("qt_participantes"),
+        is_sem_participante_enem=row.get("is_sem_participante_enem"),
+        is_abaixo_n_minimo=row.get("is_abaixo_n_minimo"),
+        qt_nota_cn=row.get("qt_nota_cn"),
+        qt_nota_ch=row.get("qt_nota_ch"),
+        qt_nota_lc=row.get("qt_nota_lc"),
+        qt_nota_mt=row.get("qt_nota_mt"),
+        qt_nota_redacao=row.get("qt_nota_redacao"),
+        media_cn=row.get("media_cn"),
+        media_ch=row.get("media_ch"),
+        media_lc=row.get("media_lc"),
+        media_mt=row.get("media_mt"),
+        media_redacao=row.get("media_redacao"),
+    )
+
+
+def school_enem(
+    repository: ServingRepository,
+    settings: Settings,
+    *,
+    co_entidade: str,
+) -> EnemResponse:
+    """Resultado do ENEM por escola (lista plana, 2024–2025, sem cálculo).
+
+    Fonte `mart_escola_resultado` (grão `co_entidade × nu_ano_censo`), uma
+    linha por ano ordenada por `nu_ano_censo` ASC. O piso N ≥ 10 e as flags
+    vêm do mart; a API repassa `is_abaixo_n_minimo`, `is_sem_participante_enem`
+    e as médias já condicionadas, sem reaplicar a regra.
+
+    Vazio **nunca** vira `200` com zeros. Decisão 3 do card, pela convenção de
+    `docs/contrato-respostas.md` (R5): escola fora do universo do endpoint
+    (pública, inativa, sem ensino médio ou fora de MG) → **404**
+    `NAO_ENCONTRADO` com o universo no detalhe, como `/competitors`; privada
+    ativa com EM sem linha no mart (ausência de resultado) → também 404, nunca
+    `data` zerado. Como o front não chama a rota para escolas fora do universo
+    (`[ENEM-3]`), `200 data: []` não existe nesta rota.
+    """
+    rows = repository.get_school_enem(co_entidade)
+    if not rows:
+        school = repository.get_school(co_entidade)
+        if school is None:
+            raise not_found(f"escola {co_entidade} não encontrada no recorte MG")
+        if school.get("tp_dependencia") != "4":
+            raise not_found(f"escola {co_entidade} {UNIVERSO_ENEM_DETALHE}")
+        if school.get("tp_situacao_funcionamento") != "1":
+            raise not_found(f"escola {co_entidade} {UNIVERSO_ENEM_DETALHE}")
+        # Oferta de ensino médio é tri-estado (`of_med`: 1/0/NULL): só `1`
+        # prova a oferta; desconhecido cai fora do universo (regra D8).
+        if school.get("of_med") != 1:
+            raise not_found(f"escola {co_entidade} {UNIVERSO_ENEM_DETALHE}")
+        raise not_found(
+            f"escola {co_entidade} não tem resultado do ENEM publicado "
+            "(privada ativa com ensino médio em MG, cobertura 2024–2025)"
+        )
+
+    mais_recente = rows[-1]  # ORDER BY nu_ano_censo ASC
+    meta = build_meta(
+        contract_version=settings.contract_version,
+        ano_referencia=mais_recente["nu_ano_censo"],
+        etapa="bas",
+        universo=UNIVERSO_ESCOLAS_PRIVADAS_ATIVAS_EM_MG,
+        tabela=TABELA_ENEM,
+        base=FONTE_BASE_MICRODADOS_ENEM,
+        definicoes=dict(ENEM_DEFINICOES),
+    )
+    return EnemResponse(data=[_enem_item(row) for row in rows], meta=meta)
 
 
 def _razao_etapa_fields(

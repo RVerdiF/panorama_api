@@ -63,6 +63,10 @@ class ServingRepository(Protocol):
 
     def get_school_competidores(self, *, co_entidade: str) -> list[dict[str, Any]]: ...
 
+    def get_school_enem(self, co_entidade: str) -> list[dict[str, Any]]:
+        """Linhas de `mart_escola_resultado` da escola (escola × ano, ano ASC)."""
+        ...
+
     def school_exists(self, co_entidade: str) -> bool:
         """`True` quando a escola existe no recorte MG (projeção mínima, 1 coluna)."""
         ...
