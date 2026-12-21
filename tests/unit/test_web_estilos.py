@@ -259,11 +259,11 @@ def test_botao_primario_do_hero_tem_branco_sobre_a_cor_de_destaque():
 def test_botao_secundario_do_hero_e_contorno_com_a_cor_de_acao():
     """CTA secundário da landing: superfície elevada, texto `--fg` e borda token."""
     secundario = _regra(".botao--secundario")
-    base = _regra(".botao")
+    bases = re.findall(r"(?m)^\.botao\s*\{([^}]*)\}", _css_total())
 
     assert "background: var(--surface-raise)" in secundario
     assert "color: var(--fg)" in secundario
-    assert "border: 1px solid transparent" in base
+    assert any("border: 1px solid transparent" in bloco for bloco in bases)
     assert (
         _contraste(_cor_da_variavel("fg"), "#ffffff") >= CONTRASTE_TEXTO_MINIMO
     )

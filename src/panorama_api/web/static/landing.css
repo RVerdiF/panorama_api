@@ -78,7 +78,6 @@ body.land { background: var(--bg); }
   display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
   margin-top: 32px;
 }
-.hero__acoes .botao { min-height: 50px; padding: 0 24px; font-size: var(--text-base); }
 
 .hero__meta {
   display: flex; flex-wrap: wrap; align-items: center; gap: 0;
@@ -482,7 +481,6 @@ body.land { background: var(--bg); }
 }
 .fecho p { margin: 16px auto 0; max-width: 52ch; font-size: var(--text-lg); color: var(--fg-2); }
 .fecho__acoes { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 30px; }
-.fecho__acoes .botao { min-height: 50px; padding: 0 26px; font-size: var(--text-base); }
 
 /* ---------------- revelação por rolagem ---------------- */
 /* revelação por rolagem — só esconde quando o JS está ativo */

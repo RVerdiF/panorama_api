@@ -169,7 +169,7 @@
       {% if alem_do_fim %}
       <div class="nota-metodo"><p><strong>sem dado</strong> — {{ motivo_alem_do_fim }}</p></div>
       <p>
-        <a class="botao botao--secundario" href="{{ url_primeira_pagina }}#escolas">Voltar à primeira página</a>
+        <a class="botao botao--secundario botao--compacto" href="{{ url_primeira_pagina }}#escolas">Voltar à primeira página</a>
       </p>
       {% elif sem_privadas %}
       <div class="nota-metodo"><p><strong>sem dado</strong> — {{ motivo_sem_privadas }}.</p></div>
@@ -202,14 +202,14 @@
         <p class="paginacao__estado">Mostrando {{ paginacao.mostrando }}</p>
         <div class="paginacao__botoes">
           {% if paginacao.url_anterior %}
-          <a class="botao botao--secundario" href="{{ paginacao.url_anterior }}#escolas" rel="prev">Anterior</a>
+          <a class="botao botao--secundario botao--compacto" href="{{ paginacao.url_anterior }}#escolas" rel="prev">Anterior</a>
           {% else %}
-          <span class="botao botao--secundario" aria-disabled="true">Anterior</span>
+          <span class="botao botao--secundario botao--compacto" aria-disabled="true">Anterior</span>
           {% endif %}
           {% if paginacao.url_proxima %}
-          <a class="botao botao--secundario" href="{{ paginacao.url_proxima }}#escolas" rel="next">Próxima</a>
+          <a class="botao botao--secundario botao--compacto" href="{{ paginacao.url_proxima }}#escolas" rel="next">Próxima</a>
           {% else %}
-          <span class="botao botao--secundario" aria-disabled="true">Próxima</span>
+          <span class="botao botao--secundario botao--compacto" aria-disabled="true">Próxima</span>
           {% endif %}
         </div>
       </nav>

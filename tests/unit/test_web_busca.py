@@ -816,7 +816,7 @@ def test_proxima_so_aparece_quando_ha_mais_resultados(client, repository):
     html = _get(client).text
     assert not _tem_link(html, "next")
     assert (
-        '<span class="botao botao--secundario" aria-disabled="true">Próxima</span>'
+        '<span class="botao botao--secundario botao--compacto" aria-disabled="true">Próxima</span>'
         in html
     )
     assert _estado_paginacao(html) == "Mostrando 1–20"

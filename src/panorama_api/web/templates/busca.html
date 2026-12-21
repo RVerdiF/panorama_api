@@ -89,11 +89,11 @@
       </div>
 
       <div class="acoes-filtro">
-        <button type="submit" class="botao botao--primario">
+        <button type="submit" class="botao botao--primario botao--compacto">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
           Buscar escolas
         </button>
-        <button type="submit" class="botao botao--secundario" id="ir-mercado" formaction="{{ app_prefix }}/mercados">Ver mercado do município</button>
+        <button type="submit" class="botao botao--secundario botao--compacto" id="ir-mercado" formaction="{{ app_prefix }}/mercados">Ver mercado do município</button>
       </div>
 
       <p class="retorno" id="retorno" role="status" aria-live="polite" hidden></p>
@@ -154,14 +154,14 @@
       <p class="paginacao__estado">{% if paginacao.refinar %}Teto de 1.000 registros alcançado — refine a busca.{% else %}Mostrando {{ paginacao.mostrando }}{% endif %}</p>
       <div class="paginacao__botoes">
         {% if paginacao.url_anterior %}
-        <a class="botao botao--secundario" href="{{ paginacao.url_anterior }}" rel="prev">Anterior</a>
+        <a class="botao botao--secundario botao--compacto" href="{{ paginacao.url_anterior }}" rel="prev">Anterior</a>
         {% else %}
-        <span class="botao botao--secundario" aria-disabled="true">Anterior</span>
+        <span class="botao botao--secundario botao--compacto" aria-disabled="true">Anterior</span>
         {% endif %}
         {% if paginacao.url_proxima %}
-        <a class="botao botao--secundario" href="{{ paginacao.url_proxima }}" rel="next">Próxima</a>
+        <a class="botao botao--secundario botao--compacto" href="{{ paginacao.url_proxima }}" rel="next">Próxima</a>
         {% else %}
-        <span class="botao botao--secundario" aria-disabled="true">Próxima</span>
+        <span class="botao botao--secundario botao--compacto" aria-disabled="true">Próxima</span>
         {% endif %}
       </div>
       {% endif %}

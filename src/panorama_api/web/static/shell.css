@@ -27,9 +27,11 @@
   padding: 0 var(--container-gutter-desktop);
   height: 66px; display: flex; align-items: center; gap: var(--space-6);
 }
-.lnav .marca__sinal { width: 34px; height: 34px; font-size: 14px; }
-.lnav .marca__nome { font-size: 16px; }
-.lnav .marca__sub { font-size: 9px; }
+/* Marca PE: um tamanho só (34/14/16/9px) no header e no rodapé, definido
+   aqui sem regra por contexto — vale para o `.marca` das duas áreas. */
+.marca__sinal { width: 34px; height: 34px; font-size: 14px; }
+.marca__nome { font-size: 16px; }
+.marca__sub { font-size: 9px; }
 
 /* Categorias do app em todas as telas. O menu é um `<details>` recolhível
    sem JS: no desktop o summary some e as opções ficam em linha, como as da
@@ -62,23 +64,24 @@
 .lnav__links a[aria-current] { color: var(--ink-accent); }
 .lnav__links a[aria-current]::after { transform: scaleX(1); }
 
-.lnav__cta {
+/* ---------------- botões ---------------- */
+/* Coesão visual F2: um só componente `.botao`, com o tamanho da landing
+   como padrão. O protótipo define `.botao` em 46px; aqui o tamanho é
+   substituído uma vez e cada modificador de tamanho segue nomeado —
+   nenhum override por contexto (`.hero__acoes .botao` etc. saíram). */
+.botao { min-height: 50px; padding: 0 24px; font-size: var(--text-base); }
+/* Tamanho anterior (filtros, formulários, tabelas e paginação). */
+.botao--compacto { min-height: 46px; padding: 0 20px; font-size: var(--text-sm); }
+/* Ação pequena em chip/lista. */
+.botao--mini { min-height: 34px; padding: 0 13px; font-size: var(--text-xs); }
+/* CTA do header `.lnav` (landing): botão secundário na altura da faixa. */
+.botao--header {
   margin-left: var(--space-3);
-  display: inline-flex; align-items: center; gap: 8px;
-  min-height: 38px; padding: 0 16px; border-radius: var(--radius-sm);
-  border: 1px solid var(--border); background: var(--surface);
-  color: var(--fg); font-size: var(--text-sm); font-weight: 600; text-decoration: none;
+  min-height: 38px; padding: 0 16px; font-size: var(--text-sm);
   white-space: nowrap;
-  box-shadow: var(--bevel-top), 0 1px 2px rgba(22, 33, 29, .06);
-  transition: border-color var(--motion-fast) var(--ease-standard),
-              background var(--motion-fast) var(--ease-standard),
-              transform var(--motion-fast) var(--ease-standard);
 }
-.lnav__cta:hover { border-color: color-mix(in oklab, var(--accent) 55%, var(--border)); background: var(--surface-raise); }
-.lnav__cta:active { transform: translateY(1px); }
-.lnav__cta:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
-/* Selo de fonte das telas internas, na linguagem do `.lnav__cta`. */
+/* Selo de fonte das telas internas, na linguagem do `.botao`. */
 .lnav .selo-data {
   margin-left: var(--space-3);
   min-height: 38px; padding: 0 14px;
@@ -165,8 +168,7 @@
 @media (max-width: 620px) {
   .lnav__interno { padding-inline: var(--container-gutter-phone); gap: 10px; }
   .lnav__menu > .lnav__links { right: var(--container-gutter-phone); }
-  .lnav__cta { padding: 0 12px; font-size: var(--text-xs); white-space: nowrap; }
-  .lnav__cta svg { display: none; }
-  .lnav .marca__sub { display: none; }
+  .botao--header { padding: 0 12px; font-size: var(--text-xs); }
+  .botao--header svg { display: none; }
   .lnav__menu > summary { padding: 0 10px; }
 }
