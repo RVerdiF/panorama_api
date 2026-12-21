@@ -494,8 +494,9 @@ def test_identidade_municipal(cliente_municipal):
     assert (
         '<p class="tela-sub">2 unidades em Belo Horizonte, lidas em conjunto: '
         "matrícula somada, participação no mercado privado e o que cada unidade "
-        "oferta por etapa. A mantenedora é identificada pelo CNPJ raiz; o Censo "
-        "não publica a razão social.</p>"
+        "oferta por etapa. A mantenedora é identificada pelo CNPJ raiz; o nome é "
+        "a razão social da Receita Federal (dados abertos do CNPJ) e, quando não "
+        "é recuperado, o rótulo do Censo (`Rede CNPJ …`) é o fallback.</p>"
     ) in html
     assert '<a href="/app/mercados/3106200" class="subnav__saida">Mercado de Belo Horizonte →</a>' in html
     assert '<a href="?recorte=estado" class="subnav__saida">A rede em MG →</a>' in html
@@ -515,11 +516,70 @@ def test_identidade_estadual(cliente_estadual):
     assert (
         '<p class="tela-sub">2 unidades em 1 municípios de MG, lidas em conjunto: '
         "matrícula somada, participação no mercado privado e o que cada unidade "
-        "oferta por etapa. A mantenedora é identificada pelo CNPJ raiz; o Censo "
-        "não publica a razão social.</p>"
+        "oferta por etapa. A mantenedora é identificada pelo CNPJ raiz; o nome é "
+        "a razão social da Receita Federal (dados abertos do CNPJ) e, quando não "
+        "é recuperado, o rótulo do Censo (`Rede CNPJ …`) é o fallback.</p>"
     ) in html
     assert "A rede em MG →" not in html
     assert "Mercado de " not in html
+
+
+#: Nome real da mantenedora SESI (Receita Federal, serving `mvp-7`).
+NOME_SESI = (
+    "SERVICO SOCIAL DA INDUSTRIA, DEPARTAMENTO REGIONAL DE MINAS GERAIS "
+    "(SESI / DRMG)"
+)
+
+
+def test_identidade_usa_razao_social_da_rfb_quando_presente():
+    """Com nome na RFB o título/h1/migalha usam o nome, não `Rede CNPJ …`."""
+    repo = FakeRepository(
+        rede_serie=_serie_estadual(razao_social=NOME_SESI),
+        rede_unidades=_unidades(),
+    )
+    with TestClient(create_app(settings=_settings(), repository=repo)) as cliente:
+        html = cliente.get(CAMINHO, params={"recorte": "estado"}).text
+
+    assert _title(html) == f"{NOME_SESI} em MG — Panorama Escola"
+    assert _h1(html) == f"{NOME_SESI} em MG"
+    assert (
+        '<p class="trilha"><a href="/app/redes/">Redes</a> '
+        '<span aria-hidden="true">›</span> '
+        f"<span>{NOME_SESI}</span></p>"
+    ) in html
+    assert "Rede CNPJ 03.773.834" not in html
+    # Só as 2 consultas do resumo (o nome vem do LEFT JOIN na série).
+    assert _chamadas(repo) == ["get_rede_serie", "get_rede_unidades"]
+
+
+def test_identidade_usa_razao_social_da_rfb_no_recorte_municipal():
+    serie = [
+        {**linha, "razao_social": NOME_SESI}
+        for linha in _serie_municipal()
+    ]
+    repo = FakeRepository(rede_serie=serie, rede_unidades=_unidades())
+    with TestClient(create_app(settings=_settings(), repository=repo)) as cliente:
+        html = cliente.get(CAMINHO, params={"municipio": MUNICIPIO}).text
+
+    assert _title(html) == f"{NOME_SESI} em Belo Horizonte — Panorama Escola"
+    assert _h1(html) == f"{NOME_SESI} em Belo Horizonte"
+    assert f"<span>{NOME_SESI}</span></p>" in html
+    assert "Rede CNPJ 03.773.834" not in html
+
+
+def test_identidade_cai_no_rotulo_do_censo_quando_razao_social_e_null():
+    """`razao_social: null` (raiz sem empresa na RFB) → fallback `Rede CNPJ`."""
+    repo = FakeRepository(
+        rede_serie=_serie_estadual(razao_social=None),
+        rede_unidades=_unidades(),
+    )
+    with TestClient(create_app(settings=_settings(), repository=repo)) as cliente:
+        html = cliente.get(CAMINHO, params={"recorte": "estado"}).text
+
+    assert _title(html) == "Rede CNPJ 03.773.834 em MG — Panorama Escola"
+    assert _h1(html) == "Rede CNPJ 03.773.834 em MG"
+    assert "<span>Rede CNPJ 03.773.834</span></p>" in html
+    assert NOME_SESI not in html
 
 
 def test_dom_municipal_completo(cliente_municipal):

@@ -91,7 +91,17 @@ class ShareItem(BaseModel):
     no_entidade: str | None = Field(
         description=(
             "Nome da entidade. Para `entidade_tipo=mantenedora` vem de "
-            "`dim_mantenedora.no_grupo`; `null` quando não há grupo identificado."
+            "`dim_mantenedora.no_grupo` (rótulo do Censo, fallback de exibição "
+            "quando `razao_social` é `null`); `null` quando não há grupo "
+            "identificado."
+        )
+    )
+    razao_social: str | None = Field(
+        description=(
+            "Razão social da mantenedora na Receita Federal (dados abertos do "
+            "CNPJ), de `dim_mantenedora.razao_social`. `null` quando a raiz não "
+            "tem empresa na RFB e sempre para `entidade_tipo=escola` — nunca "
+            "um rótulo fabricado."
         )
     )
     n_unidades: int | None = Field(description="NULL para `escola`.")

@@ -2126,7 +2126,9 @@ def rede(
     data = resposta.data
     municipal = co_municipio is not None
     ano_ref = data.ano_referencia
-    rotulo_rede = f"Rede CNPJ {_cnpj_formatado(raiz)}"
+    # Nome da rede = razão social da mantenedora (RFB); o rótulo do Censo é o
+    # fallback quando a razão social é `null` (raiz sem empresa na RFB).
+    rotulo_rede = data.razao_social or f"Rede CNPJ {_cnpj_formatado(raiz)}"
     nome_municipio = _nome_municipio(co_municipio) if co_municipio is not None else None
     titulo = f"{rotulo_rede} em {nome_municipio if municipal else 'MG'}"
     unidades = list(data.unidades)
@@ -2141,7 +2143,9 @@ def rede(
             f"{fmt_contagem(n_unidades)} unidades em {nome_municipio}, lidas em "
             "conjunto: matrícula somada, participação no mercado privado e o que "
             "cada unidade oferta por etapa. A mantenedora é identificada pelo "
-            "CNPJ raiz; o Censo não publica a razão social."
+            "CNPJ raiz; o nome é a razão social da Receita Federal (dados "
+            "abertos do CNPJ) e, quando não é recuperado, o rótulo do Censo "
+            "(`Rede CNPJ …`) é o fallback."
         )
         migalhas = [
             {"rotulo": "Municípios", "href": f"{PREFIXO_WEB}/mercados/"},
@@ -2182,8 +2186,9 @@ def rede(
             f"{fmt_contagem(n_unidades)} unidades em {fmt_contagem(n_municipios)} "
             "municípios de MG, lidas em conjunto: matrícula somada, participação "
             "no mercado privado e o que cada unidade oferta por etapa. A "
-            "mantenedora é identificada pelo CNPJ raiz; o Censo não publica a "
-            "razão social."
+            "mantenedora é identificada pelo CNPJ raiz; o nome é a razão social "
+            "da Receita Federal (dados abertos do CNPJ) e, quando não é "
+            "recuperado, o rótulo do Censo (`Rede CNPJ …`) é o fallback."
         )
         migalhas = [
             {"rotulo": "Redes", "href": f"{PREFIXO_WEB}/redes/"},
@@ -2261,15 +2266,18 @@ def _linhas_redes_indice(indice: Any) -> list[dict[str, Any]]:
 
     `indice` é o envelope de :func:`dados.redes_indice` (o tipo mora no
     `services`, que `routes.py` não importa — fronteira `test_web_fronteira`).
-    O rótulo é o do Censo até a PR-3 (`Rede CNPJ xx.xxx.xxx`); o nome da
-    razão social não está no contrato `mvp-5`. Só a coluna `Ficha` linka
+    O nome é a razão social da mantenedora na Receita Federal
+    (`dim_mantenedora.razao_social`, via `LEFT JOIN` na consulta do índice);
+    quando a razão social é `null` (raiz sem empresa na RFB), o rótulo do Censo
+    (`Rede CNPJ xx.xxx.xxx`) é o fallback. Só a coluna `Ficha` linka
     (decisão V4-d): o destino é a tela estadual da rede.
     """
     return [
         {
             "posicao": posicao,
             "id_entidade": linha.id_entidade,
-            "rotulo": f"Rede CNPJ {_cnpj_formatado(linha.id_entidade)}",
+            "rotulo": linha.razao_social
+            or f"Rede CNPJ {_cnpj_formatado(linha.id_entidade)}",
             "n_unid": linha.n_unid,
             "n_mun": linha.n_mun,
             "mat_rede": linha.mat_rede,

@@ -399,12 +399,14 @@ def test_rota_resumo_estadual_200_com_meta_etag_e_304(client, repository):
     body = resposta.json()
     assert set(body["data"]) == {
         "cnpj_raiz_mantenedora",
+        "razao_social",
         "co_municipio",
         "ano_referencia",
         "serie",
         "unidades",
     }
     assert body["data"]["cnpj_raiz_mantenedora"] == RAIZ
+    assert body["data"]["razao_social"] is None  # fixture sem nome na RFB
     assert body["data"]["co_municipio"] is None  # recorte estadual
     assert body["data"]["ano_referencia"] == 2025  # maior de APP_ANOS_DISPONIVEIS
     assert body["meta"]["contract_version"] == "mvp-5"
@@ -784,3 +786,66 @@ def test_indice_redes_lista_vazia_e_zero_redes_sem_erro():
 
     assert resultado.linhas == []
     assert resultado.ano == 2025
+
+
+def test_indice_redes_expoe_razao_social_ou_none():
+    """Índice carrega a razão social da mantenedora (RFB) ou `None` (fallback web)."""
+    repo = FakeRepository()
+    repo.redes_indice = [
+        {
+            "id_entidade": "03773834",
+            "co_municipio": "3106200",
+            "n_unidades": 42,
+            "mat_entidade": 23217.0,
+            "razao_social": "SESI / DRMG",
+        },
+        {
+            "id_entidade": "10000273",
+            "co_municipio": "3100104",
+            "n_unidades": 2,
+            "mat_entidade": 10.0,
+            "razao_social": None,
+        },
+    ]
+
+    resultado = service.indice_redes(repo, _settings())
+
+    assert [linha.razao_social for linha in resultado.linhas] == ["SESI / DRMG", None]
+
+
+# -- razão social da mantenedora na RFB (`t_37270563`) -----------------------
+
+
+def test_resumo_traz_razao_social_da_serie_e_null_quando_ausente():
+    razao = (
+        "SERVICO SOCIAL DA INDUSTRIA, DEPARTAMENTO REGIONAL DE MINAS GERAIS "
+        "(SESI / DRMG)"
+    )
+    com = FakeRepository(
+        rede_serie=[serie_estadual_row(razao_social=razao)],
+        rede_unidades=[unidade_row()],
+    )
+    sem = FakeRepository(
+        rede_serie=[serie_estadual_row(razao_social=None)],
+        rede_unidades=[unidade_row()],
+    )
+
+    assert _resumo(com, cnpj_raiz=RAIZ).data.razao_social == razao
+    assert _resumo(sem, cnpj_raiz=RAIZ).data.razao_social is None
+
+
+def test_rota_resumo_devolve_razao_social_e_null(client, repository):
+    razao = (
+        "SERVICO SOCIAL DA INDUSTRIA, DEPARTAMENTO REGIONAL DE MINAS GERAIS "
+        "(SESI / DRMG)"
+    )
+    repository.rede_serie = [serie_estadual_row(razao_social=razao)]
+    repository.rede_unidades = [unidade_row()]
+
+    body = client.get(f"/v1/mantenedoras/{RAIZ}/resumo").json()
+    assert body["data"]["razao_social"] == razao
+
+    repository.calls.clear()
+    repository.rede_serie = [serie_estadual_row(razao_social=None)]
+    body = client.get(f"/v1/mantenedoras/{RAIZ}/resumo?co_municipio={MUNICIPIO}").json()
+    assert body["data"]["razao_social"] is None

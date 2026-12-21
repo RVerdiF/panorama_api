@@ -109,7 +109,7 @@ class ServingRepository(Protocol):
         ...
 
     def get_mantenedora(self, cnpj_raiz: str) -> dict[str, Any] | None:
-        """Linha de `dim_mantenedora` (5 colunas); `None` quando a raiz não existe."""
+        """Linha de `dim_mantenedora` (6 colunas); `None` quando a raiz não existe."""
         ...
 
     def get_mantenedora_share(

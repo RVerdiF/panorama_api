@@ -40,18 +40,24 @@ recorte nacional. `escolas_mg` é um valor adicional ao plano 2b, necessário po
 `dim_mantenedora`: a dimensão publica 4.050 redes e não é um recorte de "ativas".
 
 ### Mantenedora (`/v1/mantenedoras`)
-- `GET /v1/mantenedoras/{cnpj_raiz}` devolve **só** as 5 colunas de
+- `GET /v1/mantenedoras/{cnpj_raiz}` devolve **só** as 6 colunas de
   `dim_mantenedora` (`cnpj_raiz_mantenedora`, `cnpj_completo_amostra`,
-  `no_municipio_principal`, `nu_ano_ultimo_registro`, `no_grupo`): nenhum
-  `COUNT`/`SUM`/`GROUP BY`, nenhum KPI da rede. `meta.universo = escolas_mg` e
-  `meta.ano_referencia = nu_ano_ultimo_registro`.
+  `no_municipio_principal`, `nu_ano_ultimo_registro`, `no_grupo`,
+  `razao_social`): nenhum `COUNT`/`SUM`/`GROUP BY`, nenhum KPI da rede.
+  `meta.universo = escolas_mg` e `meta.ano_referencia = nu_ano_ultimo_registro`.
+- `razao_social` é a razão social da mantenedora na Receita Federal (dados
+  abertos do CNPJ, competência do arquivo publicado, `dim_mantenedora.razao_social`),
+  exposta como está: `null` quando a raiz não tem empresa na RFB — nunca um
+  rótulo fabricado; a definição vai em `meta.definicoes.razao_social`.
 - `no_grupo` é **rótulo estável do censo** (`'Rede CNPJ <raiz>'`), não razão
   social nem nome fantasia do grupo econômico. A definição vai em
-  `meta.definicoes.no_grupo`; razão social exigiria enriquecimento da Receita
-  Federal, que o contrato não tem.
+  `meta.definicoes.no_grupo`; ele é o fallback de exibição na web quando
+  `razao_social` é `null`.
 - `GET /v1/mantenedoras/{cnpj_raiz}/share` usa
   `mart_market_share.entidade_tipo = 'mantenedora'` **fixo no SQL** (não é
-  parâmetro de query) e expõe isso em `meta.definicoes.entidade_tipo`.
+  parâmetro de query) e expõe isso em `meta.definicoes.entidade_tipo`. O item
+  traz também `razao_social` (do JOIN com `dim_mantenedora`); em
+  `GET /v1/markets/{co_municipio}/share?entidade_tipo=escola` o campo é `null`.
 - `GET /v1/mantenedoras/{cnpj_raiz}/resumo` (`V7-D R1`) devolve a série anual
   da rede (recorte municipal com `co_municipio` ou estadual MG sem ele), as
   unidades do ano com oferta tri-estado e os percentuais **calculados no
@@ -153,11 +159,13 @@ Duas coisas diferentes, com fontes diferentes:
   código `tp_localizacao_diferenciada` vem `''` em parte das escolas de MG e é
   serializado como `null` — string vazia não é dado, do mesmo modo que `0` não é
   ausência. Campos compartilhados com `/v1/schools` mantêm a serialização atual.
-- **Mantenedora (rede).** `no_grupo` nulo continua `null` (rede sem rótulo de
-  grupo publicado) e não vira string vazia. No share da rede, raiz existente sem
-  linha no recorte responde **200** com `data.items: []` e `page.returned: 0`;
-  um item presente traz os valores da mart **sem recalcular** percentuais — e um
-  município ausente da resposta não é 0% de share.
+- **Mantenedora (rede).** `razao_social` nulo continua `null` (raiz sem empresa
+  na RFB) e não vira string vazia nem o rótulo do Censo; `no_grupo` nulo
+  continua `null` (rede sem rótulo de grupo publicado) e não vira string vazia.
+  No share da rede, raiz existente sem linha no recorte responde **200** com
+  `data.items: []` e `page.returned: 0`; um item presente traz os valores da
+  mart **sem recalcular** percentuais — e um município ausente da resposta não é
+  0% de share.
 - **ENEM por escola** (`/v1/schools/{co_entidade}/enem`, card `t_1a065e57`,
   fonte `mart_escola_resultado`, `mvp-6`). O piso N ≥ 10 e as flags moram no
   mart e a API **não** reaplica a regra: repassa `is_abaixo_n_minimo`

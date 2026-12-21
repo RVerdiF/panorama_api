@@ -475,8 +475,12 @@ Denominadores do mercado são enviados uma vez em `data.mercado`
 (`n_escolas_privadas`, `n_escolas_ativas`, `qt_mat_privada`, `qt_mat_total`),
 lidos da linha de share e, sem linhas, de `mart_mercado` — nunca zero inventado.
 Para `entidade_tipo=mantenedora`, `no_entidade` vem de `dim_mantenedora.no_grupo`
-(B5); `n_unidades` é NULL para escola; `no_entidade` pode ser NULL quando não há
-grupo identificado. Escolas ausentes da tabela **não** são 0%.
+(B5) e `razao_social` de `dim_mantenedora.razao_social` (razão social da
+mantenedora na Receita Federal — dados abertos do CNPJ, competência do arquivo
+publicado; `null` quando a raiz não tem empresa na RFB). Para
+`entidade_tipo=escola`, `razao_social` é sempre `null`. `n_unidades` é NULL
+para escola; `no_entidade` pode ser NULL quando não há grupo identificado.
+Escolas ausentes da tabela **não** são 0%.
 Mercado existente sem linhas de share → `200` com `data.items: []`; mercado
 inexistente → 404.
 
@@ -485,16 +489,19 @@ Porta de entrada da mantenedora/rede (grupo econômico) — `A1` do plano.
 `cnpj_raiz` = 8 dígitos como **string** (zero à esquerda preservado; nunca vira
 número); fora do formato → 422 `PARAMETRO_INVALIDO`. Raiz não publicada em
 `dim_mantenedora` → 404 `NAO_ENCONTRADO`.
-A resposta traz **exatamente** as 5 colunas da dimensão
-(`cnpj_raiz_mantenedora`, `no_grupo`, `no_municipio_principal`,
+A resposta traz **exatamente** as 6 colunas da dimensão
+(`cnpj_raiz_mantenedora`, `no_grupo`, `razao_social`, `no_municipio_principal`,
 `cnpj_completo_amostra`, `nu_ano_ultimo_registro`) e **nada é agregado**: nº de
 escolas, matrícula e qualquer KPI da rede não são calculados na API (decisão
 D1). A disponibilidade de métrica é respondida por `/share`.
 `meta`: `universo = escolas_mg` (a dimensão inclui redes sem escola ativa),
 `fonte.tabela = dim_mantenedora`, `ano_referencia = nu_ano_ultimo_registro`.
-`meta.definicoes.no_grupo` declara que `no_grupo` é rótulo estável do censo
-(`'Rede CNPJ <raiz>'`) e **não** razão social: o nome da empresa não está no
-contrato `mvp-5`.
+`razao_social` é a razão social da mantenedora na Receita Federal (dados
+abertos do CNPJ, competência do arquivo publicado), repassada como está:
+`null` quando a raiz não tem empresa na RFB — nunca um rótulo fabricado
+(`meta.definicoes.razao_social`). `meta.definicoes.no_grupo` declara que
+`no_grupo` é rótulo estável do censo (`'Rede CNPJ <raiz>'`) e **não** razão
+social; ele é o fallback de exibição quando `razao_social` é `null`.
 
 ### `GET /v1/mantenedoras/{cnpj_raiz}/share`
 Share da rede por CNPJ raiz (`A2`). `ano` **obrigatório** e ao menos um de
@@ -505,9 +512,10 @@ Share da rede por CNPJ raiz (`A2`). `ano` **obrigatório** e ao menos um de
 `s.entidade_tipo = 'mantenedora'` e mandá-lo na query string responde 400 (fora
 da allowlist do endpoint).
 Item: `id_entidade`, `no_entidade` (= `dim_mantenedora.no_grupo` no JOIN),
-`co_municipio`, `nu_ano_censo`, `etapa`, `n_unidades`, `mat_entidade`,
-`share_privado_pct`, `share_total_pct`, `is_abaixo_porte` — valores **como
-publicados** em `mart_market_share`, nunca recalculados.
+`razao_social` (= `dim_mantenedora.razao_social` no JOIN; `null` quando a raiz
+não tem empresa na RFB), `co_municipio`, `nu_ano_censo`, `etapa`, `n_unidades`,
+`mat_entidade`, `share_privado_pct`, `share_total_pct`, `is_abaixo_porte` —
+valores **como publicados** em `mart_market_share`, nunca recalculados.
 Ordenação determinística `nu_ano_censo DESC, etapa ASC, co_municipio ASC`
 (`NULLS LAST` escrito como `(col IS NULL), col`), `id_entidade ASC`; `has_more`
 de `LIMIT L+1`; **sem** `page.total`.
@@ -522,7 +530,11 @@ Raiz inexistente → 404; raiz existente sem linha no recorte → **200** com
 Série anual, unidades e oferta da rede (`V7-D R1`). **Duas** consultas
 (`rede_serie` + `rede_unidades`): `mart_escola_indicadores` da rede
 (`cnpj_raiz_mantenedora = @id`, `etapa = 'bas'` fixa, `NOT is_cnpj_generic`) ⟕
-`mart_mercado` (série) e `LEFT JOIN mart_escola` do ano (oferta `of_*`).
+`mart_mercado` (série) e `LEFT JOIN mart_escola` do ano (oferta `of_*`). A
+consulta da série faz ainda `LEFT JOIN dim_mantenedora` por
+`cnpj_raiz_mantenedora = @id` para trazer `razao_social` (razão social da
+mantenedora na Receita Federal, `null` quando a raiz não tem empresa na RFB) na
+**mesma** consulta.
 `cnpj_raiz` fora de `^\d{8}$` → **422** `PARAMETRO_INVALIDO` (`loc` path).
 `co_municipio` opcional (`^31\d{5}$`; inválido → 422): ausente = recorte
 **estadual (MG)**, presente = recorte municipal. `ano` opcional: ausente = maior
@@ -536,7 +548,8 @@ exclui; ou, no recorte municipal, nenhuma unidade no município em ano algum) �
 **404** `NAO_ENCONTRADO` com **1 consulta** (a série). Raiz com série mas sem
 unidade no `ano` pedido → **200** com `serie` completa e `unidades: []` (**2**
 consultas).
-`data`: `cnpj_raiz_mantenedora`, `co_municipio` (`null` no recorte estadual),
+`data`: `cnpj_raiz_mantenedora`, `razao_social` (`null` quando a raiz não tem
+empresa na RFB), `co_municipio` (`null` no recorte estadual),
 `ano_referencia`, `serie[]` (1 item por `nu_ano_censo` em que a rede tem escola
 privada ativa em MG, ascendente) e `unidades[]` (do `ano_referencia`, ordem
 `qt_mat_bas DESC NULLS LAST, co_entidade ASC`, escrito como
@@ -715,8 +728,11 @@ impedem ler a razão da POF como indicador municipal.
 12. **`no_grupo` não é razão social.** É rótulo estável do censo
     (`'Rede CNPJ <raiz>'`), publicado assim pelo `dim_mantenedora`. A API expõe
     essa definição em `meta.definicoes.no_grupo` para o campo não ser vendido
-    como nome da empresa; enriquecimento com razão social da Receita Federal está
-    fora do `mvp-5`.
+    como nome da empresa. A razão social vem da Receita Federal (dados abertos
+    do CNPJ) na coluna `dim_mantenedora.razao_social` (`mvp-7`, card
+    `t_91a67e85`), exposta como `razao_social` (`null` quando a raiz não tem
+    empresa na RFB) e declarada em `meta.definicoes.razao_social`; `no_grupo`
+    fica como fallback de exibição na web.
 
 13. **`/v1/meta` não é cacheado pelo middleware.** O corpo depende do run
     publicado (`meta_publicacao`), que muda sem `DATA_VERSION`/`APP_BUILD`; por

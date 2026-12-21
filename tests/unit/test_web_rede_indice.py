@@ -95,8 +95,9 @@ def _linha(
     co_municipio: str,
     n_unidades: int,
     mat_entidade: float | None,
+    razao_social: str | None = None,
 ) -> dict:
-    """Linha de `mart_market_share` (grão mantenedora × município, 2025)."""
+    """Linha de `mart_market_share` + `razao_social` do `LEFT JOIN` (2025)."""
     return {
         "nu_ano_censo": 2025,
         "etapa": "bas",
@@ -105,6 +106,7 @@ def _linha(
         "co_municipio": co_municipio,
         "n_unidades": n_unidades,
         "mat_entidade": mat_entidade,
+        "razao_social": razao_social,
     }
 
 
@@ -456,10 +458,11 @@ def test_dom_do_desenho_proposto(cliente_redes):
     # `nota-metodo` e `meta-redes`.
     assert (
         "<strong>Como ler:</strong> uma rede é um CNPJ raiz com mais de uma "
-        "escola privada ativa no ano. O nome é o rótulo do Censo "
-        "(<code>Rede CNPJ …</code>); a razão social da Receita Federal não "
-        "está no contrato de dados. Matrícula somada das unidades ativas da "
-        "rede no ano."
+        "escola privada ativa no ano. O nome é a razão social da mantenedora na "
+        "Receita Federal (dados abertos do CNPJ, competência do arquivo "
+        "publicado); quando o nome não é recuperado, a rede aparece pelo rótulo "
+        "do Censo (<code>Rede CNPJ …</code>) como fallback. Matrícula somada "
+        "das unidades ativas da rede no ano."
     ) in html
     meta = re.search(r'<dl class="rodape-meta" id="meta-redes">(.*?)</dl>', html, re.S)
     assert meta is not None
@@ -475,6 +478,43 @@ def test_dom_do_desenho_proposto(cliente_redes):
     # Nada de mock nem de coluna inventada.
     assert "recorte de demonstração" not in html
     assert "quatorze" not in html
+
+
+#: Nome real da mantenedora SESI (Receita Federal, serving `mvp-7`).
+NOME_SESI = (
+    "SERVICO SOCIAL DA INDUSTRIA, DEPARTAMENTO REGIONAL DE MINAS GERAIS "
+    "(SESI / DRMG)"
+)
+
+
+def test_indice_mostra_razao_social_e_cai_no_rotulo_do_censo_quando_null():
+    """Rede com nome na RFB usa o nome; `razao_social` NULL usa `Rede CNPJ`."""
+    repo = FakeRepository(
+        redes_indice=[
+            _linha(
+                "10000001",
+                MUNICIPIO_BH,
+                2,
+                1000.0,
+                razao_social=NOME_SESI,
+            ),
+            _linha("10000002", MUNICIPIO_BH, 2, 900.0, razao_social=None),
+        ]
+    )
+    app = create_app(settings=_settings(), repository=repo)
+    with TestClient(app) as cliente:
+        html = _html(cliente)
+
+    linhas = _linhas_tbody(_tbody(html))
+    assert len(linhas) == 2
+    assert f'<td data-valor="{NOME_SESI}">{NOME_SESI}</td>' in linhas[0]
+    assert "Rede CNPJ 10.000.001" not in linhas[0]
+    assert '<td data-valor="Rede CNPJ 10.000.002">Rede CNPJ 10.000.002</td>' in linhas[1]
+    assert "Rede CNPJ 10.000.002" in linhas[1]
+    # O nome não altera ordem, contagem nem custo: 1 consulta.
+    assert _chamadas(repo) == ["get_redes_indice"]
+    assert '<td class="num sec">1.</td>' in linhas[0]
+    assert '<td class="num sec">2.</td>' in linhas[1]
 
 
 def test_links_sem_estilo_nenhum_link_cru(cliente_redes):

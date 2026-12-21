@@ -17,6 +17,7 @@ def _share_rows() -> list[dict]:
             id_entidade=RAIZ,
             no_entidade=None,
             no_grupo="Rede CNPJ 00012345",
+            razao_social="MANTENEDORA MODELO LTDA",
             n_unidades=7,
             etapa="bas",
             co_municipio="3106200",
@@ -27,6 +28,7 @@ def _share_rows() -> list[dict]:
             id_entidade=RAIZ,
             no_entidade=None,
             no_grupo="Rede CNPJ 00012345",
+            razao_social="MANTENEDORA MODELO LTDA",
             n_unidades=4,
             etapa="med",
             co_municipio="3106200",
@@ -37,6 +39,7 @@ def _share_rows() -> list[dict]:
             id_entidade=RAIZ,
             no_entidade=None,
             no_grupo="Rede CNPJ 00012345",
+            razao_social="MANTENEDORA MODELO LTDA",
             n_unidades=2,
             etapa="bas",
             co_municipio="3118304",
@@ -48,7 +51,7 @@ def _share_rows() -> list[dict]:
 # -- A1: dimensão ----------------------------------------------------------
 
 
-def test_lookup_devolve_exatamente_as_cinco_colunas(client, repository):
+def test_lookup_devolve_exatamente_as_seis_colunas(client, repository):
     repository.mantenedoras = [mantenedora_row()]
 
     response = client.get(f"/v1/mantenedoras/{RAIZ}")
@@ -58,6 +61,7 @@ def test_lookup_devolve_exatamente_as_cinco_colunas(client, repository):
     assert list(body["data"]) == [
         "cnpj_raiz_mantenedora",
         "no_grupo",
+        "razao_social",
         "no_municipio_principal",
         "cnpj_completo_amostra",
         "nu_ano_ultimo_registro",
@@ -65,6 +69,7 @@ def test_lookup_devolve_exatamente_as_cinco_colunas(client, repository):
     assert body["data"] == {
         "cnpj_raiz_mantenedora": RAIZ,
         "no_grupo": "Rede CNPJ 00012345",
+        "razao_social": "MANTENEDORA MODELO LTDA",
         "no_municipio_principal": "BELO HORIZONTE",
         "cnpj_completo_amostra": "00012345000190",
         "nu_ano_ultimo_registro": 2025,
@@ -74,6 +79,20 @@ def test_lookup_devolve_exatamente_as_cinco_colunas(client, repository):
     assert body["meta"]["ano_referencia"] == 2025
     # `no_grupo` não é razão social: a definição precisa dizer isso.
     assert "razão social" in body["meta"]["definicoes"]["no_grupo"]
+    # `razao_social` declara a fonte (RFB) e a semântica de NULL.
+    definicao = body["meta"]["definicoes"]["razao_social"]
+    assert "Receita Federal" in definicao
+    assert "null" in definicao
+
+
+def test_lookup_raiz_sem_empresa_na_rfb_devolve_razao_social_null(client, repository):
+    """Raiz sem empresa na RFB: `razao_social: null`, `no_grupo` inalterado."""
+    repository.mantenedoras = [mantenedora_row(razao_social=None)]
+
+    body = client.get(f"/v1/mantenedoras/{RAIZ}").json()
+
+    assert body["data"]["razao_social"] is None
+    assert body["data"]["no_grupo"] == "Rede CNPJ 00012345"
 
 
 def test_lookup_nao_agrega_nada_da_rede(client, repository):
@@ -86,6 +105,7 @@ def test_lookup_nao_agrega_nada_da_rede(client, repository):
     assert set(body["data"]) == {
         "cnpj_raiz_mantenedora",
         "no_grupo",
+        "razao_social",
         "no_municipio_principal",
         "cnpj_completo_amostra",
         "nu_ano_ultimo_registro",
@@ -141,6 +161,8 @@ def test_share_devolve_data_meta_e_page(client, repository):
     assert item["id_entidade"] == RAIZ
     # `no_entidade` vem do JOIN com `dim_mantenedora.no_grupo`.
     assert item["no_entidade"] == "Rede CNPJ 00012345"
+    # `razao_social` vem do JOIN com `dim_mantenedora.razao_social`.
+    assert item["razao_social"] == "MANTENEDORA MODELO LTDA"
     assert item["co_municipio"] == "3106200"
     assert item["nu_ano_censo"] == 2025
     assert item["etapa"] == "bas"
@@ -334,3 +356,24 @@ def test_share_aviso_is_abaixo_porte(client, repository):
     ).json()
 
     assert body["meta"]["avisos"] == ["IS_ABAIXO_PORTE"]
+
+
+def test_share_item_sem_empresa_na_rfb_traz_razao_social_null(client, repository):
+    """Raiz sem empresa na RFB: `razao_social: null`, `no_entidade` (no_grupo) mantido."""
+    repository.mantenedoras = [mantenedora_row(razao_social=None)]
+    repository.share = [
+        share_row(
+            entidade_tipo="mantenedora",
+            id_entidade=RAIZ,
+            no_entidade=None,
+            no_grupo="Rede CNPJ 00012345",
+            razao_social=None,
+        )
+    ]
+
+    item = client.get(
+        f"/v1/mantenedoras/{RAIZ}/share", params={"ano": 2025, "etapa": "bas"}
+    ).json()["data"]["items"][0]
+
+    assert item["razao_social"] is None
+    assert item["no_entidade"] == "Rede CNPJ 00012345"

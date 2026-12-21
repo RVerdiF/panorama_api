@@ -83,7 +83,8 @@ DIM_ESCOLA_GEO_SELECT: Final = _columns(
     "dim_escola_geolocalizacao", exclude=frozenset({"address_hash", "is_current"})
 )
 SHARE_SELECT: Final = (
-    ", ".join(f"s.{col}" for col in EXPECTED_COLUMNS["mart_market_share"]) + ", m.no_grupo"
+    ", ".join(f"s.{col}" for col in EXPECTED_COLUMNS["mart_market_share"])
+    + ", m.no_grupo, m.razao_social"
 )
 
 
@@ -622,6 +623,10 @@ def rede_serie(
     publicado, e `n_mun_denominador_nulo` declara os excluídos. `municipio_maior_*`
     é o município de maior `mat_rede` do ano (`ROW_NUMBER` sobre `rm`; a mesma
     leitura de `mart_escola_indicadores`, com `no_municipio` da linha).
+
+    `LEFT JOIN dim_mantenedora` (card `t_37270563`) expõe `razao_social` na
+    mesma consulta (NULL quando a raiz não tem empresa na RFB) — a série e as
+    unidades continuam sendo as **duas** consultas do resumo.
     """
     if co_municipio is not None:
         sql = (
@@ -638,12 +643,14 @@ def rede_serie(
             "    AND NOT is_cnpj_generic\n"
             "  GROUP BY nu_ano_censo\n"
             ")\n"
-            "SELECT r.*, m.qt_mat_privada, m.n_escolas_privadas\n"
+            "SELECT r.*, m.qt_mat_privada, m.n_escolas_privadas, g.razao_social\n"
             "FROM r\n"
             f"LEFT JOIN {fq('mart_mercado')} AS m\n"
             "  ON m.nu_ano_censo = r.nu_ano_censo\n"
             "  AND m.co_municipio = @mun\n"
             "  AND m.etapa = 'bas'\n"
+            f"LEFT JOIN {fq('dim_mantenedora')} AS g\n"
+            "  ON g.cnpj_raiz_mantenedora = @id\n"
             "ORDER BY r.nu_ano_censo"
         )
         return sql, [("id", "STRING", cnpj_raiz), ("mun", "STRING", co_municipio)]
@@ -700,12 +707,15 @@ def rede_serie(
         "  SUM(d.qt_mat_privada) AS qt_mat_privada_mg,\n"
         "  COUNTIF(d.qt_mat_privada IS NULL AND d.n_escolas_privadas > 0)\n"
         "    AS n_mun_denominador_nulo,\n"
+        "  MAX(g.razao_social) AS razao_social,\n"
         "  m.co_municipio AS municipio_maior_co_municipio,\n"
         "  m.no_municipio AS municipio_maior_no_municipio,\n"
         "  m.mat AS municipio_maior_mat_rede\n"
         "FROM d\n"
         "LEFT JOIN rm USING (nu_ano_censo, co_municipio)\n"
         "LEFT JOIN maior AS m ON m.nu_ano_censo = d.nu_ano_censo\n"
+        f"LEFT JOIN {fq('dim_mantenedora')} AS g\n"
+        "  ON g.cnpj_raiz_mantenedora = @id\n"
         "GROUP BY d.nu_ano_censo, m.co_municipio, m.no_municipio, m.mat\n"
         "HAVING COUNT(rm.co_municipio) > 0\n"
         "ORDER BY d.nu_ano_censo"
@@ -796,6 +806,11 @@ def redes_indice(
     `(mat_rede IS NULL), mat_rede DESC, id_entidade ASC` (NULLS LAST escrito
     como `(mat_rede IS NULL)`). Só `@ano` (e `@mun` no recorte municipal) são
     parâmetros.
+
+    O `LEFT JOIN dim_mantenedora` traz a razão social da mantenedora na
+    Receita Federal (`razao_social`, card `t_37270563`) na **mesma consulta**:
+    `NULL` quando a raiz não tem empresa na RFB (a web cai no rótulo do Censo
+    `Rede CNPJ <raiz>`); `MAX(m.razao_social)` preserva o `GROUP BY id_entidade`.
     """
     filtro = "  AND co_municipio = @mun\n" if co_municipio is not None else ""
     sql = (
@@ -803,8 +818,11 @@ def redes_indice(
         "  id_entidade,\n"
         "  SUM(n_unidades) AS n_unid,\n"
         "  COUNT(DISTINCT co_municipio) AS n_mun,\n"
-        "  SUM(mat_entidade) AS mat_rede\n"
+        "  SUM(mat_entidade) AS mat_rede,\n"
+        "  MAX(m.razao_social) AS razao_social\n"
         f"FROM {fq('mart_market_share')}\n"
+        f"LEFT JOIN {fq('dim_mantenedora')} AS m\n"
+        "  ON m.cnpj_raiz_mantenedora = id_entidade\n"
         "WHERE entidade_tipo = 'mantenedora'\n"
         "  AND etapa = 'bas'\n"
         "  AND nu_ano_censo = @ano\n"
