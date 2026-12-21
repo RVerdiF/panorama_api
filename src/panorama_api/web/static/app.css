@@ -9,10 +9,14 @@
      o IBM Plex Mono servido aqui);
    - série SVG legada renderizada no servidor (`.serie-*`, usada por
      `escola.py:svg_serie`/`svg_serie_comparada`);
-   - ordenação atual por `th[data-tipo]` (botão criado no `app.js`);
-     as setas vivem sob `th[data-tipo]:not(.ordenavel)[aria-sort]` para
-     não colidir com o `span` do `th.ordenavel` do protótipo (sem o
-     `:not(.ordenavel)` as duas setas apareciam juntas);
+   - cabeçalho ordenável: um só sistema, o do protótipo (`th.ordenavel
+     button`, `panorama.css:546-560`). O bloco app-only
+     `th[data-tipo]:not(.ordenavel)` saiu na F3: todo `th[data-tipo]` do SSR
+     já emite `class="ordenavel"` com o `<button>` e o `<span>` da seta, então
+     o `:not(.ordenavel)` nunca casava com nada — era regra morta. O `app.js`
+     não mudou: ele só liga o clique e preenche o `span`;
+   - `.sec`: classe do DOM do protótipo (coluna secundária) sem regra no CSS
+     vendorizado; definida aqui com o token `--muted-strong` (F3);
    - trilho do share em linha na tabela do mercado (`td
      .barra-share__trilho`; no ranking vale o flex do protótipo);
    - `#movimento-conteudo .ranking` e os `margin-top` do mercado, que
@@ -89,14 +93,6 @@
   border: 0;
 }
 
-/* --- app-only: subtítulo de tela (usa `p.tela-sub` do protótipo como base) --- */
-.subtitulo {
-  margin: 0;
-  color: var(--fg-2);
-  font-size: var(--text-lg);
-  max-width: 74ch;
-}
-
 /* --- app-only: nota --- */
 .nota {
   margin: 0;
@@ -139,26 +135,10 @@
   margin-top: 16px;
 }
 
-/* --- app-only: dica de campo (o .campo__dica é do bloco herdado) --- */
-.dica {
-  margin: 0;
-  font-size: var(--text-xs);
-  color: var(--muted-strong);
-  max-width: none;
-  line-height: 1.45;
-}
-
 /* --- app-only: chips com link (o protótipo usa button) --- */
 .chip strong {
   font-weight: 600;
   color: var(--fg);
-}
-
-/* --- app-only: rolagem horizontal das tabelas do SSR --- */
-.tabela-rolavel {
-  overflow-x: auto;
-  margin: 0 -4px;
-  padding: 0 4px;
 }
 
 /* --- app-only: colunas e grupos das tabelas do SSR --- */
@@ -191,57 +171,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* --- app-only: ordenação antiga (`th[data-tipo]` sem o literal do protótipo) ---
-   O `:not(.ordenavel)` é obrigatório: o `th.ordenavel` do índice tem
-   `data-tipo` só como mecanismo de ordenação, e quem define a aparência dele
-   é o `panorama.css` vendorizado (padding 12px 11px, altura natural, o
-   `span` da seta). Sem o `:not()`, este bloco sobrescrevia o design —
-   `min-height: 44px` e `padding: 11px 12px` alargavam as colunas o
-   bastante para a tabela de 7 colunas passar do container em 1280 e cortar
-   a "Ficha", além de somar o `::after` ao `span`. */
-th[data-tipo]:not(.ordenavel) {
-  padding: 0;
-}
-
-th[data-tipo]:not(.ordenavel) button {
-  width: 100%;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 11px 12px;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--fg-2);
-  text-align: left;
-}
-
-th[data-tipo="numero"]:not(.ordenavel) button {
-  justify-content: flex-end;
-}
-
-th[data-tipo]:not(.ordenavel) button:hover {
-  background: var(--surface-warm);
-  color: var(--fg);
-}
-
-th[data-tipo]:not(.ordenavel)[aria-sort] button {
-  color: var(--accent);
-}
-
-th[data-tipo]:not(.ordenavel)[aria-sort] button::after {
-  content: " ▴";
-  font-size: 10px;
-}
-
-th[data-tipo]:not(.ordenavel)[aria-sort="descending"] button::after {
-  content: " ▾";
+/* --- app-only: coluna secundária (`.sec` do DOM do protótipo) ---
+   O protótipo emite `<td class="num sec">` no índice e a busca usa `.sec` nas
+   colunas de texto, sem regra nos CSS vendorizados. Aqui a classe existe com
+   um token do design: texto em tom secundário. Em `td.num.sec` o
+   alinhamento à direita e o `tabular-nums` continuam vindo do
+   `table.tabela .num` do protótipo. */
+.tabela .sec {
+  color: var(--muted-strong);
 }
 
 /* --- app-only: grupo semântico, trilho do share e linha alvo --- */
@@ -389,15 +326,6 @@ td .barra-share__trilho {
   .formulario {
     grid-template-columns: 1fr;
     padding: var(--space-4);
-  }
-
-  .subtitulo {
-    font-size: var(--text-base);
-  }
-
-  .tabela-rolavel {
-    margin-inline: 0;
-    padding-inline: 0;
   }
 }
 

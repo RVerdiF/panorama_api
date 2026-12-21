@@ -1,15 +1,3 @@
-{% macro valor(v, motivo=None) -%}
-{{ v | fmt_nulo(motivo) }}
-{%- endmacro %}
-
-{% macro oferta(v) -%}
-{{ v | fmt_oferta }}
-{%- endmacro %}
-
-{# Célula de valor/estado no componente do protótipo (`celulaEscolar` do
-   `app.js` do design): valor ou estado de ausência (marca + texto), com o
-   motivo no `title` quando existe. `null` nunca vira zero. Macro compartilhada
-   entre a ficha (eficiência) e o mercado (`#razao-agregada`). #}
 {% macro span_estado(celula) -%}
 {%- if celula.estado == "valor" -%}
 <span class="estado" data-estado="valor"{% if celula.motivo %} title="{{ celula.motivo }}"{% endif %}>{{ celula.texto }}</span>
@@ -20,30 +8,11 @@
 
 {#- Seção/rota que não existe para a escola consultada: título fixo + motivo da
     copy (nunca o `detail` de diagnóstico da API). Componente `div.definicao`
-    do protótipo (card D1-E7): `null ≠ 0` continua explícito no motivo. -#}
+    do protótipo (card D1-E7): `null ≠ 0` continua explícito no motivo.
+    Uma linha só, como o markup que substitui na ficha (concorrência e
+    eficiência). -#}
 {% macro bloco_nao_se_aplica(titulo, motivo) -%}
-<div class="definicao">
-  <strong>{{ titulo }}.</strong> {{ motivo }}
-</div>
-{%- endmacro %}
-
-{#- Select de município (card `t_e075a6f6`, spec §6): a lista versionada de 853
-    municípios é o maior item das páginas do front (46 KB brutos), por isso vive
-    num único lugar e é usada pela busca `/app/` e pela barra do hero da landing.
-    O markup sai byte a byte igual ao que a busca tinha inline — o teste compara
-    com o texto gerado pelo template anterior. `selecionado` é o código já
-    escolhido (vazio na 1ª visita e no hero). `rotulo_vazio` troca só o texto
-    da opção neutra (o índice de municípios pede "Escolha um município"); o
-    default preserva byte a byte a saída dos chamadores existentes. Importar com
-    `with context` é o que deixa a macro enxergar `municipios`; `id` também é o
-    `name` do campo. -#}
-{% macro select_municipios(id, selecionado, rotulo_vazio="Todos os municípios de MG") -%}
-<select id="{{ id }}" name="{{ id }}">
-        <option value="">{{ rotulo_vazio }}</option>
-        {%- for municipio in municipios -%}
-        <option value="{{ municipio.co_municipio }}"{% if municipio.co_municipio == selecionado %} selected{% endif %}>{{ municipio.no_municipio }}</option>
-        {%- endfor -%}
-      </select>
+<div class="definicao"><strong>{{ titulo }}.</strong> {{ motivo }}</div>
 {%- endmacro %}
 
 {#- Trilha das telas (card V3-S0): os mesmos itens que cada tela já passa em

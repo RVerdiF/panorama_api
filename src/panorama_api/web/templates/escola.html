@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "partials/macros.html" import span_estado with context %}
+{% from "partials/macros.html" import span_estado, bloco_nao_se_aplica with context %}
 {% from "partials/cabecalho_escola.html" import cabecalho_escola with context %}
 {% from "partials/subnav.html" import subnav with context %}
 
@@ -173,7 +173,7 @@
         <p class="painel__nota">Sempre municipal e no mesmo ano censitário dos indicadores.</p>
       </div>
       {% if motivo_concorrencia %}
-      <div class="definicao"><strong>{{ nao_se_aplica_titulo }}.</strong> {{ motivo_concorrencia }}</div>
+      {{ bloco_nao_se_aplica(nao_se_aplica_titulo, motivo_concorrencia) }}
       {% else %}
       {% if aviso_abaixo_porte %}
       <div class="aviso">
@@ -189,13 +189,13 @@
           <div>
             <dt>{{ rotulo_posicao_municipio }}</dt>
             <dd>
-              {% if posicao.municipio.rank is not none %}{{ posicao.municipio.rank | fmt_contagem }}.º{% if posicao.municipio.total %} de {{ posicao.municipio.total | fmt_contagem }}{% endif %} <small>1.º = maior crescimento</small>{% else %}sem dado{% endif %}
+              {% if posicao.municipio.rank is not none %}{{ posicao.municipio.rank | fmt_contagem }}.º{% if posicao.municipio.total %} de {{ posicao.municipio.total | fmt_contagem }}{% endif %} <small>1.º = maior crescimento</small>{% else %}<span class="sem-dado">sem dado</span>{% endif %}
             </dd>
           </div>
           <div>
             <dt>{{ rotulo_posicao_mg }}</dt>
             <dd>
-              {% if posicao.mg.rank is not none %}{{ posicao.mg.rank | fmt_contagem }}.º <small>1.º = maior crescimento</small>{% else %}sem dado{% endif %}
+              {% if posicao.mg.rank is not none %}{{ posicao.mg.rank | fmt_contagem }}.º <small>1.º = maior crescimento</small>{% else %}<span class="sem-dado">sem dado</span>{% endif %}
             </dd>
           </div>
         </dl>
@@ -256,7 +256,7 @@
       <p class="painel__nota">ATU (alunos/turma), HAD (horas-aula diárias) e DSU (% docentes com superior) são os valores oficiais do INEP; a razão alunos/docente é própria do projeto (por vínculo). Presença dos indicadores no Censo antes dos valores.</p>
     </div>
     {% if motivo_eficiencia %}
-    <div class="definicao"><strong>{{ nao_se_aplica_titulo }}.</strong> {{ motivo_eficiencia }}</div>
+    {{ bloco_nao_se_aplica(nao_se_aplica_titulo, motivo_eficiencia) }}
     {% else %}
     {% if aviso_sigilo_eficiencia %}
     <div class="aviso">
@@ -487,10 +487,10 @@
             <a href="{{ app_prefix }}/escolas/{{ linha.id_entidade }}">{{ linha.no_entidade | fmt_nulo }}</a>{% if linha.destaque %} · esta escola{% endif %}
           </p>
           <p class="ranking__meta">
-            {% if linha.matricula is not none %}{{ linha.matricula | fmt_contagem }} matrículas{% else %}sem dado{% endif %}
+            {% if linha.matricula is not none %}{{ linha.matricula | fmt_contagem }} matrículas{% else %}<span class="sem-dado">sem dado</span>{% endif %}
           </p>
         </div>
-        <span class="barra-share">{% if linha.barra %}{{ linha.barra }}{% endif %}<span class="barra-share__valor">{% if linha.share_privado_pct is not none %}{{ linha.share_privado_pct | fmt_nulo }}%{% else %}sem dado{% endif %}</span></span>
+        <span class="barra-share">{% if linha.barra %}{{ linha.barra }}{% endif %}<span class="barra-share__valor">{% if linha.share_privado_pct is not none %}{{ linha.share_privado_pct | fmt_nulo }}%{% else %}<span class="sem-dado">sem dado</span>{% endif %}</span></span>
       </li>
       {% endfor %}
     </ul>
