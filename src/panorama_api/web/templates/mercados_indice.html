@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "partials/macros.html" import trilha, rodape_final with context %}
+{% from "partials/macros.html" import trilha with context %}
 {% from "partials/subnav.html" import subnav with context %}
 
 {# Índice de municípios (V4-I): DOM do protótipo
@@ -173,7 +173,5 @@
       <div><dt>Fonte</dt><dd>Censo Escolar (INEP)</dd></div>
     </dl>
     {% endif %}
-
-    {{ rodape_final(not indisponivel) }}
   </div>
 {% endblock %}

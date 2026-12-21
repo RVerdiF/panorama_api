@@ -34,6 +34,10 @@ TEMPLATES = STATIC.parent / "templates"
 PROTOTIPO = STATIC / "prototipo" / "panorama.css"
 PROTOTIPO_TELAS = STATIC / "prototipo" / "panorama-telas.css"
 APP_CSS = STATIC / "app.css"
+#: Shell único (coesão visual F1, card `t_bdd9ad97`): header `.lnav`, rodapé
+#: `.rodape` e menu mobile em todas as telas. Entra nas mesmas travas do
+#: app-only (zero literal de cor; toda `var(--…)` existe no `:root`).
+SHELL_CSS = STATIC / "shell.css"
 
 #: `sha256` dos arquivos do design (`panorama-design/assets/css/`) no commit
 #: da sincronização. Trocar o design = trocar estas constantes + os arquivos,
@@ -85,9 +89,10 @@ def test_prototipo_telas_css_e_byte_a_byte_com_o_design():
 
 
 def test_app_css_app_only_nao_tem_literal_de_cor():
-    resto = _fora_do_root(APP_CSS.read_text(encoding="utf-8"))
-    achado = COR_LITERAL.search(resto)
-    assert achado is None, f"literal de cor no app-only: {achado.group(0)!r}"
+    for arquivo in (APP_CSS, SHELL_CSS):
+        resto = _fora_do_root(arquivo.read_text(encoding="utf-8"))
+        achado = COR_LITERAL.search(resto)
+        assert achado is None, f"literal de cor em {arquivo.name}: {achado.group(0)!r}"
 
 
 def test_templates_nao_tem_literal_de_cor_nem_style_inline():
@@ -107,6 +112,7 @@ def test_toda_var_usada_existe_no_root_vendorizado():
     assert BLOCO_ROOT.search(telas) is None, "panorama-telas.css não define :root"
 
     usados: set[str] = set(TOKEN_USADO.findall(APP_CSS.read_text(encoding="utf-8")))
+    usados.update(TOKEN_USADO.findall(SHELL_CSS.read_text(encoding="utf-8")))
     for caminho in sorted(TEMPLATES.rglob("*.html")):
         usados.update(TOKEN_USADO.findall(caminho.read_text(encoding="utf-8")))
 

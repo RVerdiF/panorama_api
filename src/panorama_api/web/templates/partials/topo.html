@@ -1,26 +1,39 @@
-{# Shell de navegação único do front (card V3-S0): a marca segue o protótipo do
-   dono — sinal `PE`, nome e subtítulo. O `PE` é decorativo (`aria-hidden`) e
-   o subtítulo é texto de apoio — o nome acessível do link continua sendo
-   "Panorama Escola". O selo à direita declara a fonte do dado exibido.
+{# Shell único do front (coesão visual F1, card `t_bdd9ad97`): header `.lnav`
+   no padrão da landing para todas as telas. As categorias do app ocupam o
+   lugar das âncoras de seção e seguem o `aria-current` de sempre —
+   `pagina_atual` marca a TELA-índice (`aria-current="page"`), `area_atual` a
+   área dona de uma tela-filha (`aria-current="true"`); landing e erros não
+   passam nenhum. O menu é um `<details>` recolhível sem JS: no desktop o
+   summary some e as opções ficam em linha; abaixo de 860px ele abre o painel.
 
-   `pagina_atual` marca a TELA-índice da seção (`aria-current="page"`); `area`
-   marca a área dona de uma tela-filha (ficha → `"escolas"`, mercado →
-   `"municipios"`, tela da rede → `"redes"`) com `aria-current="true"`,
-   marcação mais fraca de propósito. `inicio` e as páginas de erro não passam
-   nenhum dos dois. #}
-<header class="topo">
-  <a class="marca" href="{{ href_inicio }}">
-    <span class="marca__sinal" aria-hidden="true">PE</span>
-    <span class="marca__texto">
-      <span class="marca__nome">Panorama Escola</span>
-      <span class="marca__sub">Inteligência de mercado · MG</span>
-    </span>
-  </a>
-  <nav class="menu" aria-label="Navegação principal">
-    <a href="{{ href_busca }}"{% if pagina_atual == "escolas" %} aria-current="page"{% elif area_atual == "escolas" %} aria-current="true"{% endif %}>Escolas</a>
-    <a href="{{ href_mercados }}"{% if pagina_atual == "municipios" %} aria-current="page"{% elif area_atual == "municipios" %} aria-current="true"{% endif %}>Municípios</a>
-    <a href="{{ href_redes }}"{% if pagina_atual == "redes" %} aria-current="page"{% elif area_atual == "redes" %} aria-current="true"{% endif %}>Redes</a>
-    <a href="{{ href_metodologia }}"{% if pagina_atual == "metodologia" %} aria-current="page"{% endif %}>Metodologia</a>
-  </nav>
-  <span class="selo-data"><span class="selo-data__ponto" aria-hidden="true"></span>Censo Escolar · INEP</span>
+   À direita: na landing (`header_landing`) o CTA para `/app/` e a barra de
+   progresso (`landing.js`); nas telas internas o selo `Censo Escolar · INEP`. #}
+<header class="lnav" id="nav" data-compacto="false">
+  <div class="lnav__interno">
+    <a class="marca" href="{{ href_inicio }}">
+      <span class="marca__sinal" aria-hidden="true">PE</span>
+      <span class="marca__texto">
+        <span class="marca__nome">Panorama Escola</span>
+        <span class="marca__sub">Inteligência de mercado · MG</span>
+      </span>
+    </a>
+    <details class="lnav__menu">
+      <summary>Menu</summary>
+      <nav class="lnav__links" aria-label="Navegação principal">
+        <a href="{{ href_busca }}"{% if pagina_atual == "escolas" %} aria-current="page"{% elif area_atual == "escolas" %} aria-current="true"{% endif %}>Escolas</a>
+        <a href="{{ href_mercados }}"{% if pagina_atual == "municipios" %} aria-current="page"{% elif area_atual == "municipios" %} aria-current="true"{% endif %}>Municípios</a>
+        <a href="{{ href_redes }}"{% if pagina_atual == "redes" %} aria-current="page"{% elif area_atual == "redes" %} aria-current="true"{% endif %}>Redes</a>
+        <a href="{{ href_metodologia }}"{% if pagina_atual == "metodologia" %} aria-current="page"{% endif %}>Metodologia</a>
+      </nav>
+    </details>
+    {% if header_landing %}
+    <a class="lnav__cta" href="{{ app_prefix }}/" data-od-id="nav-abrir-prototipo">
+      Explorar o Panorama
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg>
+    </a>
+    {% else %}
+    <span class="selo-data"><span class="selo-data__ponto" aria-hidden="true"></span>Censo Escolar · INEP</span>
+    {% endif %}
+  </div>
+  {% if header_landing %}<div class="lnav__progresso" aria-hidden="true"><i id="progresso"></i></div>{% endif %}
 </header>

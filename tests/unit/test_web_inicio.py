@@ -333,19 +333,25 @@ def test_zero_form_e_input_na_landing():
 
 
 def test_navbar_e_a_lnav_do_design():
+    """O shell único (F1, card `t_bdd9ad97`): `.lnav` da landing com as
+    categorias do app no lugar das âncoras de seção (decisão 3 do plano)."""
     html, _ = _pagina()
 
     assert 'class="lnav"' in html
     assert '<header class="lnav" id="nav" data-compacto="false">' in html
     assert '<a class="marca" href="/"' in html
-    assert '<nav class="lnav__links" aria-label="Seções da página">' in html
+    assert '<nav class="lnav__links" aria-label="Navegação principal">' in html
+    for href in ("/app/", "/app/mercados/", "/app/redes/", "/app/metodologia"):
+        assert f'href="{href}"' in html, href
     for ancora in ("#instrumento", "#capitulos", "#metodo"):
-        assert f'href="{ancora}"' in html
-    assert 'class="lnav__cta"' in html
+        assert f'href="{ancora}"' not in html
+    assert '<a class="lnav__cta" href="/app/" data-od-id="nav-abrir-prototipo">' in html
+    assert "Explorar o Panorama" in html
     assert 'id="progresso"' in html
-    # A navbar do app não aparece em `/` (fica nas outras telas).
+    assert 'class="lnav__progresso"' in html
+    # A navbar do app antiga (`.topo`/`.menu`) não aparece em lugar nenhum.
     assert 'class="topo"' not in html
-    assert "Navegação principal" not in html
+    assert 'class="menu"' not in html
 
 
 def test_rodape_e_o_rodape_do_design():
@@ -426,8 +432,9 @@ def test_rodape_aponta_para_as_rotas_do_app():
 
     # F0 `t_321d3d87`: "Redes" aponta ao índice de redes (`href_redes`), não
     # mais à metodologia; "Mercado" (fixo em 3106200, já coberto por
-    # "Municípios") e "Sumário" (auto-link para `/`) saíram.
-    for href in ("/app/", "/app/mercados/", "/app/redes/"):
+    # "Municípios") e "Sumário" (auto-link para `/`) saíram. F1 `t_bdd9ad97`:
+    # o rodapé único é o mesmo das telas internas e soma "Metodologia".
+    for href in ("/app/", "/app/mercados/", "/app/redes/", "/app/metodologia"):
         assert href in html, href
     assert '<a href="/app/redes/">Redes</a>' in html
     assert '<a href="/app/metodologia">Redes</a>' not in html

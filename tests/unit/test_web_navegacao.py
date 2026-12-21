@@ -127,20 +127,28 @@ def _get(cliente: TestClient, caminho: str, **kwargs):
 
 
 def _navbar(html: str) -> str:
-    """Bloco do `<nav aria-label="Navegação principal">` — nada além dele.
+    """Bloco do `<nav class="lnav__links" aria-label="Navegação principal">`.
 
-    Os atributos são contados **no bloco**, não no documento: a trilha da
-    ficha e do mercado também usa link + `span` para o último item.
+    F1 `t_bdd9ad97`: o shell único usa o `.lnav` da landing em todas as telas;
+    o nav das categorias vive dentro do `<details class="lnav__menu">`. Os
+    atributos são contados **no bloco**, não no documento: a trilha da ficha
+    e do mercado também usa link + `span` para o último item.
     """
     achado = re.search(
-        r'<nav class="menu" aria-label="Navegação principal">.*?</nav>', html, re.S
+        r'<nav class="lnav__links" aria-label="Navegação principal">.*?</nav>',
+        html,
+        re.S,
     )
     assert achado is not None, "navbar de nível 1 ausente no HTML"
     return achado.group(0)
 
 
 def _header(html: str) -> str:
-    achado = re.search(r'<header class="topo">.*?</header>', html, re.S)
+    achado = re.search(
+        r'<header class="lnav" id="nav" data-compacto="false">.*?</header>',
+        html,
+        re.S,
+    )
     assert achado is not None, "header do topo ausente no HTML"
     return achado.group(0)
 
@@ -190,14 +198,21 @@ def test_navbar_unica_na_ordem_certa_em_todas_as_telas(cliente: TestClient):
 
 
 def test_navbar_nao_usa_role_menu_nem_js(cliente: TestClient):
+    """O menu mobile é `<details>/<summary>` (F1 `t_bdd9ad97`, decisão 7): abre
+    sem JS, é acessível por teclado e não usa `role=menu` nem botão próprio."""
     html = _get(cliente, BUSCA).text
     navbar = _navbar(html)
+    header = _header(html)
 
     assert 'role="menu"' not in html
     assert 'role="menuitem"' not in html
-    # Metodologia virou link simples: sem disclosure, sem painel, sem JS.
-    assert "<details" not in navbar and "<summary" not in navbar
+    # O recolhível é o `<details class="lnav__menu">` do header, com `<summary>`
+    # nativo — nenhum `<button>` nem handler inline.
+    assert '<details class="lnav__menu">' in header
+    assert "<summary>Menu</summary>" in header
     assert "<button" not in navbar
+    assert "<button" not in header
+    assert "<details" not in navbar and "<summary" not in navbar
 
 
 # -- 2. Metodologia como link simples ----------------------------------------
@@ -209,8 +224,8 @@ def test_metodologia_e_link_simples_e_a_pagina_mantem_as_ancoras(cliente: TestCl
 
     # O destino da área continua a um clique, direto no item da navbar.
     assert f'<a href="{METODOLOGIA}">Metodologia</a>' in navbar
-    # Sem disclosure nem painel na navbar do protótipo.
-    assert "<details" not in navbar
+    # Sem painel de submenu na navbar (o `<details>` é só o recolhível mobile
+    # que envolve o próprio `<nav>`, F1 `t_bdd9ad97`).
     assert "topo__submenu" not in navbar
     assert "topo__painel" not in navbar
     # As âncoras de conteúdo da metodologia continuam existindo na página.
@@ -299,30 +314,31 @@ def test_menu_redes_e_link_em_todas_as_telas_e_so_marca_current_na_area(
             assert "aria-current" not in link.group(0), caminho
 
 
-# -- 3b. rodapé final único de cada página ------------------------------------
+# -- 3b. rodapé único (shell) em todas as telas -------------------------------
 
 
-def test_rodape_final_traz_fonte_e_versoes(cliente: TestClient):
+def test_rodape_do_shell_traz_fonte_e_versoes(cliente: TestClient):
+    """F1 `t_bdd9ad97`: o `.rodape` da landing vira o rodapé global, com a
+    linha de versões que antes vinha da macro `rodape_final`."""
     html = _get(cliente, MERCADO).text
 
-    assert '<footer class="rodape-final">' in html
+    assert '<footer class="rodape">' in html
     assert "Fonte: Censo Escolar (INEP)" in html
     assert "<code>dados dev · contrato mvp-3</code>" in html
-    assert '<footer class="rodape">' not in html
+    assert "rodape-final" not in html
 
 
-def test_rodape_final_omite_a_nota_onde_nao_ha_valor(cliente: TestClient):
-    # O índice (V4-I) exibe valores — KPIs e colunas numéricas — então leva a
-    # nota; a busca também, desde que lista o recorte com matrícula, share e
-    # variação (card V6-P4 `t_6a9f6b6f`). Nenhuma tela de dado fica sem nota.
-    sem_nota: tuple[str, ...] = ()
-    com_nota = (BUSCA, ESCOLA, MERCADO, INDICE, REDES, REDE_ESTADUAL)
+def test_rodape_global_aparece_em_todas_as_telas(cliente: TestClient):
+    """O mesmo rodapé (marca + nota + links + versões) em qualquer rota —
+    inclusive landings e erros, onde antes a nota podia sumir."""
     nota = "Esta página nunca troca dado ausente por zero"
 
-    for caminho in sem_nota:
-        assert nota not in _get(cliente, caminho).text, caminho
-    for caminho in com_nota:
-        assert nota in _get(cliente, caminho).text, caminho
+    for caminho, _status in PAGINAS:
+        html = _get(cliente, caminho).text
+        assert '<footer class="rodape">' in html, caminho
+        assert 'aria-label="Links do rodapé"' in html, caminho
+        assert nota in html, caminho
+        assert "<code>dados dev · contrato mvp-3</code>" in html, caminho
 
 
 # -- 4. índice `/app/mercados/`: 200 com 1 consulta; 303 e 422 sem consulta --

@@ -603,8 +603,8 @@ def test_dom_municipal_completo(cliente_municipal):
     assert "<dd>Censo Escolar (INEP)</dd>" in meta.group(1)
     assert "rede declarada no protótipo" not in html
 
-    # rodapé é o do app (proveniência), não o do protótipo
-    assert '<footer class="rodape-final">' in html
+    # rodapé é o do shell (proveniência), não o do protótipo
+    assert '<footer class="rodape">' in html
     assert "protótipo" not in html
 
     # zero style inline (CSP style-src 'self')

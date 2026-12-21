@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "partials/macros.html" import trilha, rodape_final with context %}
+{% from "partials/macros.html" import trilha with context %}
 {% from "partials/subnav.html" import subnav with context %}
 
 {# Índice de redes (`V7-D R3`) — desenho autorizado no PR-4(a): a página não
@@ -78,6 +78,4 @@
     <div><dt>Universo</dt><dd>{{ total_linhas }} redes com mais de uma unidade</dd></div>
     <div><dt>Fonte</dt><dd>Censo Escolar (INEP)</dd></div>
   </dl>
-
-  {{ rodape_final() }}
 {% endblock %}

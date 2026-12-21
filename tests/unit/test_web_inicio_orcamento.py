@@ -7,8 +7,8 @@ review. Os limites, em bytes:
 | Item | Bruto | gzip nível 6 |
 |---|---|---|
 | HTML de `/` | 65.536 B | 14.336 B |
-| CSS total nas demais telas (3 stylesheets) | 66.560 B | 16.384 B |
-| CSS total em `/` (4 stylesheets) | 94.208 B | 22.528 B |
+| CSS total nas demais telas (4 stylesheets) | 73.728 B | 18.432 B |
+| CSS total em `/` (5 stylesheets) | 98.304 B | 24.576 B |
 
 O teto de `/` subiu no V5 (`t_e42049c1`): o `landing.css` agora é o do
 protótipo verbatim (26.679 B) mais a seção de `:nth-child()` que substitui
@@ -16,6 +16,17 @@ os 40 `style=` inline (a CSP é `style-src 'self'`). Medido: 83.981 B brutos
 e 20.078 B em gzip no total (4 contextos gzip somem mais que 1 arquivo só).
 Diferença para o teto antigo do P4 (73.728 B / 18.432 B): +10.253 B brutos
 (+13,9%) e +1.646 B em gzip (+8,9%) — é o peso do design, não folga.
+
+Coesão visual F1 (card `t_bdd9ad97`): o shell único (`static/shell.css`,
+`.lnav` + `.rodape` + menu mobile, movido da landing e somado ao menu
+`<details>` sem JS) entra em **todas** as telas, depois do protótipo e antes
+do `landing.css`/`app.css`. Medido: demais telas 69.756 B brutos / 17.337 B
+em gzip (4 stylesheets; +8.193 B do `shell.css` sobre a base do F0), tetos
+novos 73.728 B / 18.432 B (+7.168 B / +2.048 B, folga ~5,4% / ~6,1%). A
+landing soma os mesmos 8.193 B e perde 4.071 B que saíram do `landing.css`:
+96.259 B brutos / 23.764 B em gzip (5 stylesheets), tetos 98.304 B /
+24.576 B (+4.096 B / +2.048 B, folga ~2,1% / ~3,3%). A variação é o shell
+compartilhado, não folga de design.
 
 O teto de `/` é o do **P4** aprovado no plano `landing-d2.md` (card
 `t_891eee10`): o porte da landing acrescenta um quarto stylesheet, carregado
@@ -36,8 +47,8 @@ A imagem da landing também é orçamento: o WebP servido com hash e
 
 As fontes são orçamento à parte (`test_web_fontes.py`): 6 arquivos, ≤ 360 KB.
 
-Além do peso, o orçamento inclui a forma dos recursos: **9 requests** na
-primeira visita (o HTML, quatro stylesheets, o `app.js` e o `landing.js` com
+Além do peso, o orçamento inclui a forma dos recursos: **10 requests** na
+primeira visita (o HTML, cinco stylesheets, o `app.js` e o `landing.js` com
 `defer` — card `t_e42049c1` — e os dois `preload` de fonte: Inter 400, card V1,
 e Source Serif 600, F0 `t_321d3d87`), um
 `<img>` (a foto da banda), nenhum `<iframe>`, `@import` ou `url(` de origem
@@ -62,34 +73,42 @@ from panorama_api.main import create_app
 from tests.unit.conftest import FakeRepository
 
 INICIO = "/"
-#: Os três stylesheets base na ordem da cascata (D1-a): protótipo vendorizado
-#: e o `app.css` app-only por último. `/` acrescenta um quarto — o
-#: `landing.css`, injetado pelo bloco `estilos_pagina` do `base.html` — e as
-#: demais telas não.
-CSS_ORDEM = ("panorama.css", "panorama-telas.css", "app.css")
-#: A cascata de `/` (plano `landing-d2.md` §7): o quarto stylesheet entra entre
-#: o protótipo e o app-only, para o recorte da landing vencer sem depender de
-#: ordem implícita.
-CSS_ORDEM_LANDING = ("panorama.css", "panorama-telas.css", "landing.css", "app.css")
+#: O shell único (`static/shell.css`, coesão visual F1, card `t_bdd9ad97`)
+#: entra depois do protótipo e antes do `app.css` em todas as telas; o
+#: `landing.css` é o quinto stylesheet, só em `/`.
+CSS_ORDEM = ("panorama.css", "panorama-telas.css", "shell.css", "app.css")
+#: A cascata de `/` (plano `landing-d2.md` §7 + F1): o `landing.css` entra
+#: entre o shell e o app-only, para o recorte da landing vencer sem depender
+#: de ordem implícita.
+CSS_ORDEM_LANDING = (
+    "panorama.css",
+    "panorama-telas.css",
+    "shell.css",
+    "landing.css",
+    "app.css",
+)
 
-#: Telas que **não** são a landing: continuam com os três stylesheets e com o
-#: teto anterior. Todas respondem 200 com o repositório fake vazio.
+#: Telas que **não** são a landing: continuam com os quatro stylesheets base e
+#: com o teto anterior. Todas respondem 200 com o repositório fake vazio.
 OUTRAS_TELAS = ("/app/", "/app/metodologia", "/app/mercados/")
 
 #: Limites do orçamento (bytes). O do CSS base foi revisto na fundação D1
-#: `t_686b363e` (ver o docstring): soma dos três stylesheets servidos —
-#: medido 65.189 B / 15.175 B em gzip, tetos com folga em 65/16 KB.
+#: `t_686b363e` (ver o docstring) e de novo na coesão visual F1
+#: `t_bdd9ad97`), quando o `shell.css` passou a valer para todas as telas:
+#: medido 69.756 B / 17.337 B em gzip, tetos com folga em 72/18 KB.
 LIMITE_HTML_BRUTO = 65_536
 LIMITE_HTML_GZIP = 14_336
-LIMITE_CSS_BRUTO = 66_560
-LIMITE_CSS_GZIP = 16_384
+LIMITE_CSS_BRUTO = 73_728
+LIMITE_CSS_GZIP = 18_432
 #: Teto do CSS **da landing**: revisto no V5 (`t_e42049c1`) para o peso do
-#: design verbatim + a seção de `:nth-child()` e de novo no V9-E0
+#: design verbatim + a seção de `:nth-child()`, de novo no V9-E0
 #: (`t_7367219a`) quando o `panorama.css` do protótipo 15/12 foi ressincronizado
 #: byte a byte (+94 linhas de regras da ficha da escola; medido 92.164 B
-#: brutos / 21.873 B em gzip, tetos com folga em 92/22 KB).
-LIMITE_CSS_LANDING_BRUTO = 94_208
-LIMITE_CSS_LANDING_GZIP = 22_528
+#: brutos / 21.873 B em gzip) e na F1 (`t_bdd9ad97`), que soma o `shell.css` e
+#: retira as regras de shell do `landing.css` (medido 96.259 B / 23.764 B em
+#: gzip, tetos com folga em 96/24 KB).
+LIMITE_CSS_LANDING_BRUTO = 98_304
+LIMITE_CSS_LANDING_GZIP = 24_576
 #: Orçamento da foto da landing (P4): 1 WebP 960×540 de até 80 KB, e nenhuma
 #: outra imagem no HTML de `/` (o teste de `<img>` continua abaixo).
 LIMITE_IMAGEM_BRUTOS = 81_920
@@ -246,12 +265,13 @@ def test_landing_carrega_app_js_e_landing_js_com_defer(html_da_landing: bytes):
     assert alt is not None and alt.group(1).strip(), img
 
 
-def test_landing_tem_os_quatro_stylesheets_versionados_em_ordem(html_da_landing: bytes):
+def test_landing_tem_os_cinco_stylesheets_versionados_em_ordem(html_da_landing: bytes):
     html = html_da_landing.decode("utf-8")
     estilos = ESTILO.findall(html)
 
-    assert len(estilos) == 4, f"esperados 4 stylesheets, achei {len(estilos)}"
-    # Protótipo antes do recorte da landing, e o app-only fechando a cascata.
+    assert len(estilos) == 5, f"esperados 5 stylesheets, achei {len(estilos)}"
+    # Protótipo antes do shell e do recorte da landing, e o app-only fechando
+    # a cascata.
     for tag, nome in zip(estilos, CSS_ORDEM_LANDING):
         esperado = re.compile(
             rf'href="/app/static/[0-9a-f]{{12}}-{re.escape(nome)}"'
@@ -314,8 +334,9 @@ def test_css_sem_import_e_url_externa():
 
 
 @pytest.mark.parametrize("caminho", OUTRAS_TELAS)
-def test_demais_telas_continuam_com_tres_stylesheets(caminho: str):
-    """O quarto stylesheet é da landing: as outras telas seguem com os três.
+def test_demais_telas_continuam_com_quatro_stylesheets(caminho: str):
+    """O stylesheet da landing é só de `/`: as outras telas seguem com os quatro
+    da base (protótipo + shell + app-only), sem o `landing.css`.
 
     Protege o P4 do plano: o teto novo de `/` é por página, e nada dele vaza
     para telas que não são a landing.
@@ -327,7 +348,7 @@ def test_demais_telas_continuam_com_tres_stylesheets(caminho: str):
     assert resposta.status_code == 200, caminho
     estilos = ESTILO.findall(resposta.text)
 
-    assert len(estilos) == 3, f"{caminho}: esperados 3 stylesheets, achei {len(estilos)}"
+    assert len(estilos) == 4, f"{caminho}: esperados 4 stylesheets, achei {len(estilos)}"
     for tag, nome in zip(estilos, CSS_ORDEM):
         esperado = re.compile(rf'href="/app/static/[0-9a-f]{{12}}-{re.escape(nome)}"')
         assert esperado.search(tag), (caminho, tag, nome)

@@ -38,6 +38,11 @@ TEMPLATES = (
 WEB = TEMPLATES.parent
 APP_CSS = WEB / "static" / "app.css"
 APP_JS = WEB / "static" / "app.js"
+#: Stylesheet do shell único (coesão visual F1, card `t_bdd9ad97`): header
+#: `.lnav`, rodapé `.rodape` e menu mobile carregados em todas as telas. Entra
+#: na união de classes cobertas porque é dele que saem as classes do shell — e
+#: entra na varredura de órfão pelo mesmo motivo que o `app.css`.
+SHELL_CSS = WEB / "static" / "shell.css"
 #: Stylesheet da landing (D2-E3): camada visual carregada só em `/`. Entra na
 #: união de classes cobertas porque é dele que a landing tira as classes do
 #: design — e entra na varredura de órfão pelo mesmo motivo que o `app.css`.
@@ -141,9 +146,9 @@ def _classes_do_template(caminho: Path) -> set[str]:
 
 
 def _classes_do_prototipo() -> set[str]:
-    """Conjunto de seletores de classe dos CSS do prototipo e da landing."""
+    """Conjunto de seletores de classe do prototipo, da landing e do shell."""
     classes: set[str] = set()
-    for css in (PROTOTIPO_CSS, PROTOTIPO_TELAS_CSS, LANDING_CSS):
+    for css in (PROTOTIPO_CSS, PROTOTIPO_TELAS_CSS, LANDING_CSS, SHELL_CSS):
         classes.update(
             sel[1:] for sel in SELETOR_CLASSE.findall(css.read_text(encoding="utf-8"))
         )
@@ -218,15 +223,16 @@ def _classes_usadas_no_html_renderizado() -> set[str]:
 
 
 def _classes_do_app_css() -> dict[str, set[str]]:
-    """Seletores de classe declarados no app-only **e no `landing.css`**.
+    """Seletores de classe declarados no app-only, no `landing.css` e no `shell.css`.
 
-    O `landing.css` é o quarto stylesheet, carregado só em `/` (D2-E3): os
-    seletores dele também precisam de uso, e a checagem é a mesma. Só o seletor
+    O `landing.css` é o quinto stylesheet, carregado só em `/` (D2-E3), e o
+    `shell.css` é o shell único de todas as telas (F1, card `t_bdd9ad97`): os
+    seletores deles também precisam de uso, e a checagem é a mesma. Só o seletor
     conta: declaração (`propriedade: valor`) e comentário ficam de fora, então
     `url("{{asset:…}}")` e a prosa das seções não viram "classe declarada".
     """
     declaradas: dict[str, set[str]] = {}
-    for arquivo in (APP_CSS, LANDING_CSS):
+    for arquivo in (APP_CSS, LANDING_CSS, SHELL_CSS):
         texto = arquivo.read_text(encoding="utf-8")
         sem_comentario = re.sub(
             r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), texto, flags=re.S
@@ -304,7 +310,7 @@ def test_toda_classe_literal_esta_no_prototipo_ou_em_pendentes():
 
 
 def test_app_only_nao_declara_classe_orfa():
-    """Nenhum seletor do app-only nem do `landing.css` fica sem uso.
+    """Nenhum seletor do app-only, da landing ou do shell fica sem uso.
 
     Uso = `class="…"` em template ou partial, classe citada no `app.js`, ou
     markup montado por módulo Python do front. Classe ambígua por construção

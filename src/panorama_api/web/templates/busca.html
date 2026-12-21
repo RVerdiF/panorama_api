@@ -1,6 +1,4 @@
 {% extends "base.html" %}
-{% from "partials/macros.html" import rodape_final with context %}
-
 {% block titulo %}Busca de escolas — Panorama Escola{% endblock %}
 
 {#
@@ -176,6 +174,4 @@
       <div><dt>Fonte</dt><dd>{{ meta.fonte.orgao }} · {{ meta.fonte.base }} · <code>{{ meta.fonte.tabela }}</code></dd></div>
     </dl>
   </section>
-
-  {{ rodape_final() }}
 {% endblock %}

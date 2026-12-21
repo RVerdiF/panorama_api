@@ -1,13 +1,13 @@
 {% extends "base.html" %}
-{% from "partials/macros.html" import trilha, rodape_final with context %}
+{% from "partials/macros.html" import trilha with context %}
 {% from "partials/subnav.html" import subnav with context %}
 
 {# Tela da rede (`V7-D R2`) — DOM do protótipo `panorama-escola-rede.html`:
    `tela-topo` (trilha + h1 + tela-sub + subnav), `div#rede` com 4 `.kpi`,
    `section#serie` (gráfico + ilha JSON + `tabela--compacta`),
    `div.duas-col.duas-col--iguais` com `section#unidades` (`ul.ranking`) e
-   `section#cobertura` (`tabela--matriz`), `dl#meta-rede` e `rodape_final` do
-   app.
+   `section#cobertura` (`tabela--matriz`), `dl#meta-rede` e o rodapé único do
+   shell (`partials/rodape.html`).
 
    Regras que o template respeita:
    * zero atributo de estilo inline (CSP `style-src 'self'`): as barras usam
@@ -116,7 +116,5 @@
       <div><dt>Composição</dt><dd>escolas privadas ativas com o mesmo CNPJ raiz no Censo {{ ano | fmt_ano }}</dd></div>
       <div><dt>Fonte</dt><dd>Censo Escolar (INEP)</dd></div>
     </dl>
-
-    {{ rodape_final() }}
   </div>
 {% endblock %}

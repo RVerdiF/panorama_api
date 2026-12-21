@@ -154,12 +154,13 @@ def test_metodologia_renderiza_assets_com_hash_e_cache_imutavel(client):
     html = _html(client.get(METODOLOGIA))
     caminhos = re.findall(r'href="(/app/static/[^"]+\.css)"', html)
 
-    # D1-a: protótipo vendorizado antes do app-only, todos com hash.
-    assert caminhos is not None and len(caminhos) == 3, (
-        f"esperados 3 links de CSS no layout base, achei {caminhos}"
+    # D1-a: protótipo vendorizado antes do shell e do app-only, todos com hash.
+    assert caminhos is not None and len(caminhos) == 4, (
+        f"esperados 4 links de CSS no layout base, achei {caminhos}"
     )
     for url, nome in zip(
-        caminhos, ("panorama.css", "panorama-telas.css", "app.css")
+        caminhos,
+        ("panorama.css", "panorama-telas.css", "shell.css", "app.css"),
     ):
         assert re.fullmatch(rf"/app/static/[0-9a-f]{{12}}-{re.escape(nome)}", url), url
 
