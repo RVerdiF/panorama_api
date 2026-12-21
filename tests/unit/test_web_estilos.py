@@ -38,18 +38,24 @@ CSS = (
 #: CSS total, não só o app-only.
 PROTOTIPO = CSS.parent / "prototipo" / "panorama.css"
 PROTOTIPO_TELAS = CSS.parent / "prototipo" / "panorama-telas.css"
-#: Camada visual da landing (D2-E3), o quarto stylesheet — carregado só em `/`.
+#: Shell único (coesão visual F1, card `t_bdd9ad97`): header `.lnav`, rodapé
+#: `.rodape` e menu mobile no padrão da landing, em todas as telas. Entra na
+#: união na ordem da cascata: protótipo, telas, shell, landing, app-only.
+SHELL = CSS.parent / "shell.css"
+#: Camada visual da landing (D2-E3), o stylesheet de `/` — carregado só lá.
 #: Entra na união porque `.hero`, `.prancha`, `.capitulos` e `.metodo` só
 #: existem lá: sem ele os invariantes da landing seriam medidos no vazio.
 LANDING = CSS.parent / "landing.css"
 
 
 def _css_total() -> str:
-    """Os stylesheets na ordem da cascata: protótipo, telas, landing, app-only."""
+    """Os stylesheets na ordem da cascata: protótipo, telas, shell, landing, app-only."""
     return (
         PROTOTIPO.read_text(encoding="utf-8")
         + "\n"
         + PROTOTIPO_TELAS.read_text(encoding="utf-8")
+        + "\n"
+        + SHELL.read_text(encoding="utf-8")
         + "\n"
         + LANDING.read_text(encoding="utf-8")
         + "\n"
@@ -130,7 +136,7 @@ def test_hover_em_link_botao_e_paginacao():
 
     assert len(linhas_com_hover) >= 2
     for seletor in (
-        ".menu a:hover",
+        ".lnav__links a:hover",
         ".botao--secundario:hover",
         ".subnav a:hover",
     ):
@@ -339,7 +345,9 @@ def test_paleta_de_acao_e_a_do_prototipo():
     assert re.search(r"--surface:\s*#f8faf7", css)
     # Ação primária e link de navegação herdam o acento; não existe um azul.
     assert "var(--accent)" in _regra(".botao--primario")
-    assert "var(--ink-accent)" in _regra(".menu a[aria-current]")
+    # F1 `t_bdd9ad97`: o link ativo da navbar agora é o `.lnav__links a[aria-current]`
+    # do shell único (o `.menu a[aria-current]` do protótipo fica sem uso).
+    assert "var(--ink-accent)" in _regra(".lnav__links a[aria-current]")
     assert "#1f5f8b" not in css, "o azul da paleta antiga voltou"
 
 
@@ -369,23 +377,21 @@ def test_foco_visivel_usa_o_anel_do_prototipo():
     assert re.search(r"--focus-ring:\s*0 0 0 3px rgba\(30, 90, 76, 0\.30\)", css)
 
 
-# -- navbar do protótipo (V3-S0): link do menu com alvo de toque -------------
+# -- navbar do shell (F1, `t_bdd9ad97`): link do menu com alvo de toque -------
 
 
-def test_menu_do_topo_declara_alvo_de_toque():
-    """A navbar é `.menu` do protótipo (V3-S0); o `<details>` do NAV-1 saiu.
+def test_menu_do_shell_declara_alvo_de_toque():
+    """A navbar única é a `.lnav` da landing (F1, card `t_bdd9ad97`).
 
-    O alvo é 40px no vendorizado — acima do mínimo AA da WCAG 2.5.8 (24px),
-    abaixo dos 44px que o card antigo pedia para o `.topo__nav a` do SSR
-    (seletor que o shell apagou). A divergência para 44px é decisão de design
-    do protótipo, registrada no handoff do D1-E7; o que este teste trava é o
-    link do menu continuar declarando altura própria.
+    O alvo é 38px no `shell.css` — acima do mínimo AA da WCAG 2.5.8 (24px).
+    O que este teste trava é o link do menu continuar declarando altura
+    própria e `inline-flex`, agora no shell e não mais só na landing.
     """
-    regra = _regra(".menu a")
+    regra = _regra(".lnav__links a")
     altura = re.search(r"min-height:\s*(\d+)px", regra)
 
-    assert "inline-flex" in regra, "`.menu a` precisa de display inline-flex"
-    assert altura is not None, "`.menu a` sem min-height explícito"
+    assert "inline-flex" in regra, "`.lnav__links a` precisa de display inline-flex"
+    assert altura is not None, "`.lnav__links a` sem min-height explícito"
     assert int(altura.group(1)) >= 24, "alvo de toque abaixo do mínimo AA (24px)"
 
 

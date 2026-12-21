@@ -76,15 +76,20 @@ FILHOS_KPIS = 4
 #: falha. A chave usa `q=colegio` para que a página venha com linhas (a
 #: abertura também lista o recorte desde o card V6-P4 `t_6a9f6b6f`).
 #:
-#: Esqueleto do DOM do mercado (card D1-E3, critério 1): filhos de `main`,
-#: do `div#mercado`, de cada `section.painel` (seletor, composição, movimento,
-#: cobertura, escolas) e do `form` do seletor — exatamente como no
-#: esqueleto-alvo da V3-M. `<h2>` e KPIs continuam no cânone `ESPERADO`.
+#: Esqueleto do DOM do mercado (card D1-E3, critério 1): filhos de `main`
+#: (`div.tela-topo`, `div#mercado`, `footer.rodape`), do `div#mercado`, de cada
+#: `section.painel` (seletor, composição, movimento, cobertura, escolas) e do
+#: `form` do seletor — exatamente como no esqueleto-alvo da V3-M. `<h2>` e
+#: KPIs continuam no cânone `ESPERADO`.
 #: Esqueleto do DOM da ficha da escola (card V9-E6 `t_15e3dbf7`): filhos de
-#: `main` (`div.tela-topo`, `div#ficha-escola`, `footer.rodape-final`), de
+#: `main` (`div.tela-topo`, `div#ficha-escola`, `footer.rodape`), de
 #: `#ficha-escola` (as 10 seções na ordem do protótipo — `#reservado-v7e` entre
 #: `#cadastro` e o ranking —, `dl#meta-escola`), de `div.duas-col` (só `#oferta`
 #: e `#concorrencia`) e de `#resumo`.
+#:
+#: O rodapé `.rodape` é único e vive no `base.html` (coesão visual F1, card
+#: `t_bdd9ad97`): é o último filho de `main` em todas as telas, fora do
+#: conteúdo de cada template (o antigo `footer.rodape-final` da macro saiu).
 #:
 #: Exceção nomeada (V6-P3): o `#resumo` abre com um parágrafo do link
 #: "Comparar com outra escola" antes de `div.kpis#kpis-escola` — o protótipo
@@ -94,7 +99,7 @@ ESQUELETO = {
         "main": [
             "div.tela-topo",
             "div#ficha-escola",
-            "footer.rodape-final",
+            "footer.rodape",
         ],
         "ficha-escola": [
             "section#resumo",
@@ -123,7 +128,7 @@ ESQUELETO = {
             "div.tela-topo",
             "section.painel.painel--inicial",
             "section.painel",
-            "footer.rodape-final",
+            "footer.rodape",
         ],
         "filtros": [
             "div.painel__cabecalho",
@@ -150,6 +155,7 @@ ESQUELETO = {
         "main": [
             "div.tela-topo",
             "div#mercado",
+            "footer.rodape",
         ],
         "mercado": [
             "section.painel",
@@ -159,7 +165,6 @@ ESQUELETO = {
             "div.duas-col.duas-col--iguais",
             "section.painel#escolas",
             "dl.rodape-meta#meta-mercado",
-            "footer.rodape-final",
         ],
         "seletor": [
             "form",

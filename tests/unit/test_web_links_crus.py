@@ -35,9 +35,13 @@ from tests.unit.conftest import (
 #: é do D2-E3 e `comparar.html` está fora do escopo (P7). Só encolhe.
 ALLOWLIST = frozenset({"inicio", "comparar"})
 
-#: Contêineres cujo seletor `X a` existe em `panorama.css` (plano §3): o link
-#: sem classe herda estilo dali e não é cru.
-ANCESTRAIS_ESTILIZADOS = frozenset({"menu", "trilha", "subnav", "ranking__nome"})
+#: Classes cujo contêiner tem regra `X a` em `panorama.css` ou `shell.css`
+#: (F1 `t_bdd9ad97`): o link sem classe herda estilo dali e não é cru. O
+#: `lnav__links` (categorias do header) e o `rodape__links` (links do rodapé
+#: global) vivem no `shell.css`.
+ANCESTRAIS_ESTILIZADOS = frozenset(
+    {"menu", "trilha", "subnav", "ranking__nome", "lnav__links", "rodape__links"}
+)
 
 
 class _LeitorDeLinks(HTMLParser):

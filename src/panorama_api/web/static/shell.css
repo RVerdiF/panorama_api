@@ -1,0 +1,172 @@
+/* ============================================================
+   Panorama Escola — shell único
+   Coesão visual F1 (card `t_bdd9ad97`): o header `.lnav`, o
+   rodapé `.rodape` e o menu mobile da landing valem para todas
+   as telas (`/` e `/app/*`). Carregado depois do protótipo
+   (`panorama.css`, `panorama-telas.css`) e antes de
+   `landing.css` e do `app.css`.
+   Depende dos tokens e do `.marca*` de `panorama.css`.
+   ============================================================ */
+
+/* ---------------- navegação ---------------- */
+.lnav {
+  position: sticky; top: 0; z-index: 40;
+  background: color-mix(in oklab, var(--bg) 88%, transparent);
+  backdrop-filter: blur(14px) saturate(120%);
+  border-bottom: 1px solid var(--border-soft);
+  transition: box-shadow var(--motion-base) var(--ease-standard),
+              background var(--motion-base) var(--ease-standard);
+}
+.lnav[data-compacto="true"] {
+  background: color-mix(in oklab, var(--bg) 94%, transparent);
+  box-shadow: 0 1px 0 var(--border), 0 12px 24px -22px rgba(22, 33, 29, .55);
+}
+.lnav__interno {
+  position: relative;
+  max-width: var(--container-max); margin: 0 auto;
+  padding: 0 var(--container-gutter-desktop);
+  height: 66px; display: flex; align-items: center; gap: var(--space-6);
+}
+.lnav .marca__sinal { width: 34px; height: 34px; font-size: 14px; }
+.lnav .marca__nome { font-size: 16px; }
+.lnav .marca__sub { font-size: 9px; }
+
+/* Categorias do app em todas as telas. O menu é um `<details>` recolhível
+   sem JS: no desktop o summary some e as opções ficam em linha, como as da
+   landing; abaixo de 860px o `<summary>` é o botão "Menu" e o painel abre
+   sobre o conteúdo. */
+.lnav__menu { margin-left: auto; display: flex; align-items: center; }
+.lnav__menu > summary { display: none; }
+/* O `<details>` fechado esconde o conteúdo no UA; no desktop o autor reabre
+   a exibição (e no mobile quem esconde é o `display: none` abaixo, que o
+   `[open]` desfaz). */
+.lnav__menu::details-content { content-visibility: visible; }
+
+.lnav__links { display: flex; align-items: center; gap: 2px; }
+.lnav__links a {
+  position: relative;
+  display: inline-flex; align-items: center; min-height: 38px; padding: 0 13px;
+  font-size: var(--text-sm); font-weight: 600; color: var(--fg-2);
+  text-decoration: none; border-radius: var(--radius-sm);
+  transition: color var(--motion-fast) var(--ease-standard),
+              background var(--motion-fast) var(--ease-standard);
+}
+.lnav__links a::after {
+  content: ""; position: absolute; inset-inline: 13px; bottom: 7px;
+  height: 1px; background: var(--accent); transform: scaleX(0);
+  transform-origin: left; transition: transform var(--motion-base) var(--ease-standard);
+}
+.lnav__links a:hover { color: var(--fg); background: color-mix(in oklab, var(--surface) 60%, transparent); }
+.lnav__links a:hover::after { transform: scaleX(1); }
+.lnav__links a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.lnav__links a[aria-current] { color: var(--ink-accent); }
+.lnav__links a[aria-current]::after { transform: scaleX(1); }
+
+.lnav__cta {
+  margin-left: var(--space-3);
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 38px; padding: 0 16px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); background: var(--surface);
+  color: var(--fg); font-size: var(--text-sm); font-weight: 600; text-decoration: none;
+  white-space: nowrap;
+  box-shadow: var(--bevel-top), 0 1px 2px rgba(22, 33, 29, .06);
+  transition: border-color var(--motion-fast) var(--ease-standard),
+              background var(--motion-fast) var(--ease-standard),
+              transform var(--motion-fast) var(--ease-standard);
+}
+.lnav__cta:hover { border-color: color-mix(in oklab, var(--accent) 55%, var(--border)); background: var(--surface-raise); }
+.lnav__cta:active { transform: translateY(1px); }
+.lnav__cta:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+/* Selo de fonte das telas internas, na linguagem do `.lnav__cta`. */
+.lnav .selo-data {
+  margin-left: var(--space-3);
+  min-height: 38px; padding: 0 14px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--bevel-top), 0 1px 2px rgba(22, 33, 29, .06);
+  color: var(--fg-2); font-size: var(--text-xs);
+}
+
+.lnav__progresso { height: 2px; background: transparent; }
+.lnav__progresso i {
+  display: block; height: 100%; width: 0%;
+  background: var(--accent); opacity: .85;
+}
+
+/* ---------------- menu mobile (<= 860px) ---------------- */
+@media (max-width: 860px) {
+  .lnav__menu > summary {
+    display: inline-flex; align-items: center; gap: 8px;
+    min-height: 38px; padding: 0 13px;
+    background: var(--surface); color: var(--fg);
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    box-shadow: var(--bevel-top), 0 1px 2px rgba(22, 33, 29, .06);
+    font-size: var(--text-sm); font-weight: 600; line-height: 1;
+    list-style: none; cursor: pointer; user-select: none;
+  }
+  .lnav__menu > summary::-webkit-details-marker { display: none; }
+  .lnav__menu > summary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  /* O painel se ancora na borda de conteúdo do header (`.lnav__interno`),
+     não no summary: na landing o CTA fica à direita do `<details>` e ancorar
+     no summary jogaria o painel para fora da viewport de 390px. */
+  .lnav__menu > .lnav__links {
+    display: none;
+    position: absolute; top: calc(100% + 6px); right: var(--container-gutter-tablet);
+    min-width: 220px; padding: 6px;
+    flex-direction: column; align-items: stretch; gap: 2px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--elev-ring), var(--elev-raised);
+  }
+  .lnav__menu[open] > .lnav__links { display: flex; }
+  .lnav__links a { justify-content: flex-start; }
+  .lnav__links a::after { display: none; }
+  .lnav__links a[aria-current] { background: var(--surface-sunken); }
+}
+
+/* ---------------- rodapé ---------------- */
+.rodape {
+  margin-top: var(--space-6);
+  border-top: 1px solid var(--border);
+  padding: 30px 0 44px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-6);
+  align-items: start;
+}
+/* A landing fecha a `.fecho` com respiro próprio; o rodapé não ganha margem. */
+.land .rodape { margin-top: 0; }
+.rodape__nota { margin: 12px 0 0; max-width: 54ch; font-size: var(--text-xs); line-height: 1.7; color: var(--muted-strong); }
+.rodape__links { display: flex; flex-wrap: wrap; gap: 18px; justify-content: flex-end; }
+.rodape__links a {
+  font-size: var(--text-sm); color: var(--fg-2); text-decoration: none;
+  border-bottom: 1px solid transparent; padding-bottom: 1px;
+  transition: color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard);
+}
+.rodape__links a:hover { color: var(--ink-accent); border-bottom-color: var(--accent); }
+.rodape__links a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.rodape__versao {
+  grid-column: 1 / -1; margin: 0;
+  font-size: var(--text-xs); color: var(--muted-strong);
+}
+.rodape__versao code { font-family: var(--font-mono); font-size: 11px; color: var(--fg-2); }
+
+/* ---------------- espaçamento do conteúdo ao header full-bleed ---------------- */
+/* `.topo` (cartão flutuante) saiu do `.envoltorio`: o primeiro bloco de cada
+   tela interna respira abaixo da faixa sticky. A landing zera no `landing.css`. */
+.envoltorio { padding-top: var(--space-5); }
+
+/* ---------------- responsivo do shell ---------------- */
+@media (max-width: 860px) {
+  .lnav__interno { height: 60px; padding-inline: var(--container-gutter-tablet); }
+  .rodape { grid-template-columns: minmax(0, 1fr); }
+  .rodape__links { justify-content: flex-start; }
+}
+
+@media (max-width: 620px) {
+  .lnav__interno { padding-inline: var(--container-gutter-phone); gap: 10px; }
+  .lnav__menu > .lnav__links { right: var(--container-gutter-phone); }
+  .lnav__cta { padding: 0 12px; font-size: var(--text-xs); white-space: nowrap; }
+  .lnav__cta svg { display: none; }
+  .lnav .marca__sub { display: none; }
+  .lnav__menu > summary { padding: 0 10px; }
+}

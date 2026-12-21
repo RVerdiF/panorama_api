@@ -469,8 +469,8 @@ def test_dom_do_desenho_proposto(cliente_redes):
         in meta.group(1)
     )
     assert "<dt>Fonte</dt><dd>Censo Escolar (INEP)</dd>" in meta.group(1)
-    # Rodapé do app e zero estilo inline (CSP `style-src 'self'`).
-    assert '<footer class="rodape-final">' in html
+    # Rodapé único do shell e zero estilo inline (CSP `style-src 'self'`).
+    assert '<footer class="rodape">' in html
     assert "style=" not in html
     # Nada de mock nem de coluna inventada.
     assert "recorte de demonstração" not in html

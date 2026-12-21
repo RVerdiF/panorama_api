@@ -990,7 +990,7 @@ def test_razao_agregada_fica_entre_composicao_e_duas_col_e_h2_na_ordem(
         'class="duas-col duas-col--iguais"',
         '<section class="painel" id="escolas"',
         'id="meta-mercado"',
-        'class="rodape-final"',
+        '<footer class="rodape">',
     ]
     posicoes = [html.index(marcador) for marcador in marcadores]
     assert posicoes == sorted(posicoes)

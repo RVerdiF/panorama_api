@@ -1,0 +1,28 @@
+{# Rodapé único do front (coesão visual F1, card `t_bdd9ad97`): o `.rodape` da
+   landing em todas as telas, com marca + nota + links e a linha de versão
+   `dados X · contrato Y` que antes cada tela emitia pela macro antiga. O
+   markup `.rodape`/`.rodape__nota`/`.rodape__links` segue o design;
+   `.rodape__versao` é o acréscimo do shell (CSS em `shell.css`). #}
+<footer class="rodape">
+  <div>
+    <a class="marca" href="{{ href_inicio }}">
+      <span class="marca__sinal" aria-hidden="true">PE</span>
+      <span class="marca__texto">
+        <span class="marca__nome">Panorama Escola</span>
+        <span class="marca__sub">Inteligência de mercado · MG</span>
+      </span>
+    </a>
+    <p class="rodape__nota">
+      Fonte: Censo Escolar (INEP), recorte Minas Gerais.
+      Esta página nunca troca dado ausente por zero: campo sem valor aparece como
+      <strong>sem dado</strong>, com o motivo quando a base informa.
+    </p>
+  </div>
+  <nav class="rodape__links" aria-label="Links do rodapé">
+    <a href="{{ href_busca }}">Escolas</a>
+    <a href="{{ href_mercados }}">Municípios</a>
+    <a href="{{ href_redes }}">Redes</a>
+    <a href="{{ href_metodologia }}">Metodologia</a>
+  </nav>
+  <p class="rodape__versao"><code>dados {{ data_version }} · contrato {{ contract_version }}</code></p>
+</footer>

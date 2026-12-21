@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "partials/macros.html" import trilha, rodape_final with context %}
+{% from "partials/macros.html" import trilha with context %}
 
 {% block titulo %}
 {%- if duas -%}
@@ -374,6 +374,4 @@
     </dl>
   </section>
   {% endif %}
-
-  {{ rodape_final() }}
 {% endblock %}

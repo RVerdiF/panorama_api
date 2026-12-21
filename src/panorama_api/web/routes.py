@@ -214,6 +214,11 @@ def contexto_base(
         "app_prefix": PREFIXO_WEB,
         "app_version": __version__,
         "css_url": assets().url("app.css"),
+        # Shell único (coesão visual F1, card `t_bdd9ad97`): header `.lnav`,
+        # rodapé `.rodape` e menu mobile no padrão da landing, carregados em
+        # todas as telas depois do protótipo e antes do `estilos_pagina` /
+        # `app.css` (base.html).
+        "css_shell_url": assets().url("shell.css"),
         # CSS do protótipo vendorizado (D1-a): arquivos byte a byte do design,
         # publicados pelo mesmo registro — com hash, sem duplicar hash no
         # template. Entram ANTES do `app.css`, que agora contém só o app-only
@@ -675,6 +680,9 @@ def inicio(request: Request) -> Response:
     # marquee) — o template itera a lista duas vezes.
     por_codigo = {m.co_municipio: m.no_municipio for m in municipios}
     contexto.update(
+        # Shell único (coesão visual F1, card `t_bdd9ad97`): só a landing usa
+        # o CTA "Explorar o Panorama" e a barra `.lnav__progresso` no header.
+        header_landing=True,
         # Assets da landing: a camada visual, o JS de revelação/contadores e
         # a foto entram pelo mesmo registro com hash que o resto do front,
         # só nesta tela.

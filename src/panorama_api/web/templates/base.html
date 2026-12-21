@@ -15,6 +15,10 @@
   <link rel="preload" href="{{ fonte_titulo_url }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ css_prototipo_url }}">
   <link rel="stylesheet" href="{{ css_prototipo_telas_url }}">
+  {# Shell único (coesão visual F1, card `t_bdd9ad97`): `.lnav` (header),
+     `.rodape` e menu mobile no padrão da landing. Entra depois do protótipo
+     e antes do `estilos_pagina`/`app.css`, que fecham a cascata. #}
+  <link rel="stylesheet" href="{{ css_shell_url }}">
   {# Stylesheet por página (card `t_891eee10`): o app-only de uma tela entra
      depois do protótipo e antes do `app.css`, para vencer a cascata sem
      depender de ordem implícita. Inerte por padrão — nenhuma tela preenche o
@@ -32,18 +36,13 @@
 </head>
 <body{% block atributos_corpo %}{% endblock %}>
   <a class="pular-para-conteudo" href="#conteudo">Pular para o conteúdo</a>
-  {# Shell do protótipo (card V3-S0): o envoltório agrupa topo e main; o rodapé
-     único de cada página é a macro `rodape_final`, chamada uma vez por tela —
-     não há mais rodapé global aqui. A landing (`t_e42049c1`) sobrescreve o
-     bloco `pagina` com a navbar `.lnav` e o rodapé `.rodape` do design. #}
-  {% block pagina %}
-  <div class="envoltorio">
-    {% include "partials/topo.html" %}
-
-    <main id="conteudo">
-      {% block conteudo %}{% endblock %}
-    </main>
-  </div>
-  {% endblock %}
+  {# Shell único (coesão visual F1, card `t_bdd9ad97`): header `.lnav`
+     full-bleed e rodapé `.rodape` valem para a landing e para `/app/*`; o
+     `<main class="envoltorio">` recebe o conteúdo de cada tela. #}
+  {% include "partials/topo.html" %}
+  <main class="envoltorio" id="conteudo">
+    {% block conteudo %}{% endblock %}
+    {% include "partials/rodape.html" %}
+  </main>
 </body>
 </html>

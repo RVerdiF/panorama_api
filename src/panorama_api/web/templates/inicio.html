@@ -16,40 +16,19 @@
   <script src="{{ js_landing_url }}" defer></script>
 {% endblock %}
 
-{# Shell do design (card `t_e42049c1`): a landing usa a navbar `.lnav` e o
-   rodapé `.rodape` do protótipo, não o shell do app. O corpo é literalmente
-   o `<body>` de `panorama-escola-landing.html`, com adaptações só onde o
-   card manda: links para as rotas do app, sem faixa de protótipo, sem a tag
-   de script do protótipo (entra o vendorizado acima) e sem atributo de
-   estilo inline (a CSP é `style-src 'self'`; os 40 valores vivem como
+{# Shell do design (card `t_e42049c1`; shell único na coesão visual F1,
+   card `t_bdd9ad97`): o header `.lnav` e o rodapé `.rodape` vêm do
+   `base.html` para todas as telas; a landing só marca `body.land` e passa
+   `header_landing` (CTA "Explorar o Panorama" + `.lnav__progresso`). O corpo
+   é literalmente o `<body>` de `panorama-escola-landing.html`, com adaptações
+   só onde o card manda: links para as rotas do app, sem faixa de protótipo,
+   sem a tag de script do protótipo (entra o vendorizado acima) e sem atributo
+   de estilo inline (a CSP é `style-src 'self'`; os 40 valores vivem como
    `:nth-child()` no `landing.css`, na mesma ordem). Copy, classes, `id`,
    `aria-*`, `data-reveal`, `data-od-id` — tudo verbatim. #}
 {% block atributos_corpo %} class="land"{% endblock %}
 
-{% block pagina %}
-<header class="lnav" id="nav" data-compacto="false">
-  <div class="lnav__interno">
-    <a class="marca" href="/" aria-label="Panorama Escola — início">
-      <span class="marca__sinal" aria-hidden="true">PE</span>
-      <span class="marca__texto">
-        <span class="marca__nome">Panorama Escola</span>
-        <span class="marca__sub">Inteligência de mercado · MG</span>
-      </span>
-    </a>
-    <nav class="lnav__links" aria-label="Seções da página">
-      <a href="#instrumento">Instrumento</a>
-      <a href="#capitulos">Telas</a>
-      <a href="#metodo">Método</a>
-    </nav>
-    <a class="lnav__cta" href="{{ app_prefix }}/" data-od-id="nav-abrir-prototipo">
-      Explorar o Panorama
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg>
-    </a>
-  </div>
-  <div class="lnav__progresso" aria-hidden="true"><i id="progresso"></i></div>
-</header>
-
-<main class="envoltorio" id="conteudo">
+{% block conteudo %}
 
   <section class="hero" aria-labelledby="titulo-hero">
     <div class="hero__texto">
@@ -317,27 +296,4 @@
       </a>
     </div>
   </section>
-
-  <footer class="rodape">
-    <div>
-      <a class="marca" href="/">
-        <span class="marca__sinal" aria-hidden="true">PE</span>
-        <span class="marca__texto">
-          <span class="marca__nome">Panorama Escola</span>
-          <span class="marca__sub">Inteligência de mercado · MG</span>
-        </span>
-      </a>
-      <p class="rodape__nota">
-        Dados do Censo Escolar · INEP. Os 853 municípios de Minas Gerais são reais;
-        os números desta página vêm dessa fonte.
-      </p>
-    </div>
-    <nav class="rodape__links" aria-label="Links do rodapé">
-      <a href="{{ app_prefix }}/">Escolas</a>
-      <a href="{{ href_mercados }}">Municípios</a>
-      <a href="{{ href_redes }}">Redes</a>
-    </nav>
-  </footer>
-
-</main>
 {% endblock %}
