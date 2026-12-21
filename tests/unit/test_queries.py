@@ -172,6 +172,8 @@ def test_share_join_com_mantenedora_e_ordenacao_declarada():
 
     assert "LEFT JOIN `panorama-escola-staging.panorama_serving.dim_mantenedora` AS m" in sql
     assert "m.cnpj_raiz_mantenedora = s.id_entidade" in sql
+    assert "m.no_grupo" in sql.split("FROM", 1)[0]
+    assert "m.razao_social" in sql.split("FROM", 1)[0]
     assert "ORDER BY (s.mat_entidade IS NULL), s.mat_entidade DESC, s.id_entidade ASC" in sql
     assert "LIMIT 51 OFFSET 0" in sql
     assert [name for name, _, _ in params] == [
@@ -190,6 +192,11 @@ def test_lookup_de_mantenedora_parametriza_a_raiz_com_zero_a_esquerda():
     assert params == [("cnpj_raiz", "STRING", "00012345")]
     # Nenhum valor do cliente no texto do SQL (a raiz continua string).
     assert "00012345" not in sql
+    # Projeção derivada do schema esperado: as 6 colunas publicadas.
+    select = sql.split("FROM", 1)[0]
+    for coluna in EXPECTED_COLUMNS["dim_mantenedora"]:
+        assert coluna in select, coluna
+    assert "razao_social" in select
 
 
 def test_share_de_mantenedora_tem_entidade_tipo_literal_e_ordenacao_declarada():
@@ -208,6 +215,7 @@ def test_share_de_mantenedora_tem_entidade_tipo_literal_e_ordenacao_declarada():
     assert "entidade_tipo" not in [name for name, _, _ in params]
     assert "LEFT JOIN `panorama-escola-staging.panorama_serving.dim_mantenedora` AS m" in sql
     assert "m.cnpj_raiz_mantenedora = s.id_entidade" in sql
+    assert "m.razao_social" in sql.split("FROM", 1)[0]
     assert (
         "ORDER BY s.nu_ano_censo DESC, s.etapa ASC, (s.co_municipio IS NULL), "
         "s.co_municipio ASC, s.id_entidade ASC" in sql
@@ -464,6 +472,12 @@ def test_redes_indice_estadual_parametriza_so_ano_e_ordena_nulls_last():
     assert "SUM(n_unidades) AS n_unid" in sql
     assert "COUNT(DISTINCT co_municipio) AS n_mun" in sql
     assert "SUM(mat_entidade) AS mat_rede" in sql
+    assert "MAX(m.razao_social) AS razao_social" in sql
+    assert (
+        "LEFT JOIN `panorama-escola-staging.panorama_serving.dim_mantenedora` AS m"
+        in sql
+    )
+    assert "m.cnpj_raiz_mantenedora = id_entidade" in sql
     assert "GROUP BY id_entidade" in sql
     assert "HAVING SUM(n_unidades) > 1" in sql
     assert "ORDER BY (mat_rede IS NULL), mat_rede DESC, id_entidade ASC" in sql
@@ -480,6 +494,8 @@ def test_redes_indice_municipal_parametriza_mun_e_filtra_antes_do_group_by():
     assert sql.index("co_municipio = @mun") < sql.index("GROUP BY id_entidade")
     assert "HAVING SUM(n_unidades) > 1" in sql
     assert "ORDER BY (mat_rede IS NULL), mat_rede DESC, id_entidade ASC" in sql
+    assert "MAX(m.razao_social) AS razao_social" in sql
+    assert "LEFT JOIN `panorama-escola-staging.panorama_serving.dim_mantenedora` AS m" in sql
 
 
 @pytest.mark.parametrize("co_municipio", [None, "3106200"])
@@ -531,6 +547,14 @@ def test_rede_serie_municipal_parametriza_id_e_mun_e_filtra_generico():
     assert "ORDER BY r.nu_ano_censo" in sql
     assert "mart_escola_indicadores`" in sql
     assert "mart_mercado`" in sql
+    assert (
+        "SELECT r.*, m.qt_mat_privada, m.n_escolas_privadas, g.razao_social" in sql
+    )
+    assert (
+        "LEFT JOIN `panorama-escola-staging.panorama_serving.dim_mantenedora` AS g"
+        in sql
+    )
+    assert "g.cnpj_raiz_mantenedora = @id" in sql
 
 
 def test_rede_serie_estadual_parametriza_so_id_e_calcula_municipio_maior():
@@ -556,6 +580,12 @@ def test_rede_serie_estadual_parametriza_so_id_e_calcula_municipio_maior():
     assert "municipio_maior_co_municipio" in sql
     assert "municipio_maior_no_municipio" in sql
     assert "municipio_maior_mat_rede" in sql
+    assert "MAX(g.razao_social) AS razao_social" in sql
+    assert (
+        "LEFT JOIN `panorama-escola-staging.panorama_serving.dim_mantenedora` AS g"
+        in sql
+    )
+    assert "g.cnpj_raiz_mantenedora = @id" in sql
     assert "SELECT nu_ano_censo, co_municipio, no_municipio, qt_mat_bas," in sql
 
 
@@ -743,4 +773,10 @@ def test_razao_por_etapa_nao_interpola_valor_do_cliente():
     assert "31004651" not in sql
     assert "2025" not in sql
     assert [name for name, _tipo, _valor in params] == ["co_entidade", "ano"]
+
+
+def test_expected_schema_exige_razao_social_string_em_dim_mantenedora():
+    """Card `t_37270563`: a API consulta `razao_social`, então o startup a exige."""
+    assert EXPECTED_COLUMNS["dim_mantenedora"]["razao_social"] == "STRING"
+    assert len(EXPECTED_COLUMNS["dim_mantenedora"]) == 6
 

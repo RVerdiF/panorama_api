@@ -143,9 +143,13 @@ def market(
 
 def _share_item(row: Mapping[str, Any], entidade_tipo: EntidadeTipo) -> ShareItem:
     nome = row.get("no_grupo") if entidade_tipo == "mantenedora" else row.get("no_entidade")
+    razao_social = (
+        row.get("razao_social") if entidade_tipo == "mantenedora" else None
+    )
     return ShareItem(
         id_entidade=row["id_entidade"],
         no_entidade=nome,
+        razao_social=razao_social,
         n_unidades=row.get("n_unidades"),
         mat_entidade=row.get("mat_entidade"),
         share_privado_pct=row.get("share_privado_pct"),

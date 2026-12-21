@@ -48,9 +48,20 @@ TABELA_SHARE = "mart_market_share"
 TABELA_INDICADORES = "mart_escola_indicadores"
 
 #: `no_grupo` é rótulo do censo (`'Rede CNPJ <raiz>'`), nunca a razão social.
+#: Continua válido para o rótulo; é o fallback de exibição quando `razao_social`
+#: é `null`.
 DEFINICAO_NO_GRUPO = (
     "Rótulo estável do censo ('Rede CNPJ <raiz>'). Não é a razão social da "
-    "empresa nem o nome fantasia do grupo econômico."
+    "empresa nem o nome fantasia do grupo econômico; é o fallback de exibição "
+    "quando a razão social da Receita Federal não é recuperada."
+)
+
+#: `razao_social` é o nome da empresa (pessoa jurídica) na Receita Federal.
+DEFINICAO_RAZAO_SOCIAL = (
+    "Razão social da mantenedora na Receita Federal (dados abertos do CNPJ, "
+    "competência do arquivo publicado), repassada de "
+    "dim_mantenedora.razao_social. `null` quando a raiz não tem empresa na RFB "
+    "— nunca um rótulo fabricado."
 )
 
 #: Definição obrigatória do recorte de `/share` (D8).
@@ -63,6 +74,7 @@ def _mantenedora(row: Mapping[str, Any]) -> Mantenedora:
     return Mantenedora(
         cnpj_raiz_mantenedora=row["cnpj_raiz_mantenedora"],
         no_grupo=row.get("no_grupo"),
+        razao_social=row.get("razao_social"),
         no_municipio_principal=row.get("no_municipio_principal"),
         cnpj_completo_amostra=row.get("cnpj_completo_amostra"),
         nu_ano_ultimo_registro=row.get("nu_ano_ultimo_registro"),
@@ -83,7 +95,10 @@ def mantenedora(
         etapa="bas",
         universo=UNIVERSO_ESCOLAS_MG,
         tabela=TABELA_MANTENEDORA,
-        definicoes={"no_grupo": DEFINICAO_NO_GRUPO},
+        definicoes={
+            "no_grupo": DEFINICAO_NO_GRUPO,
+            "razao_social": DEFINICAO_RAZAO_SOCIAL,
+        },
     )
     return MantenedoraResponse(data=_mantenedora(row), meta=meta)
 
@@ -356,6 +371,7 @@ def resumo(
     )
     data = RedeResumo(
         cnpj_raiz_mantenedora=cnpj_raiz,
+        razao_social=rows[0].get("razao_social"),
         co_municipio=co_municipio,
         ano_referencia=ano_ref,
         serie=serie,
@@ -369,12 +385,17 @@ def resumo(
 
 @dataclass(frozen=True)
 class RedeIndiceLinha:
-    """Uma rede do índice: grão `id_entidade × ano`, com mais de uma unidade."""
+    """Uma rede do índice: grão `id_entidade × ano`, com mais de uma unidade.
+
+    `razao_social` vem do `LEFT JOIN dim_mantenedora` da consulta; `None`
+    quando a raiz não tem empresa na RFB (a web cai no rótulo `Rede CNPJ …`).
+    """
 
     id_entidade: str
     n_unid: int | None
     n_mun: int | None
     mat_rede: float | int | None
+    razao_social: str | None = None
 
 
 @dataclass(frozen=True)
@@ -422,6 +443,7 @@ def indice_redes(
             n_unid=row.get("n_unid"),
             n_mun=row.get("n_mun"),
             mat_rede=row.get("mat_rede"),
+            razao_social=row.get("razao_social"),
         )
         for row in rows
     ]

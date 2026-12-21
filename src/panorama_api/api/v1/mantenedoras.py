@@ -52,7 +52,7 @@ def mantenedora(
     repository: ServingRepository = Depends(get_repository),
     settings: Settings = Depends(get_app_settings),
 ) -> MantenedoraResponse:
-    """Devolve as 5 colunas de `dim_mantenedora`; nada é agregado (D1)."""
+    """Devolve as 6 colunas de `dim_mantenedora`; nada é agregado (D1)."""
     raiz = validation.cnpj_raiz(cnpj_raiz)
     return service.mantenedora(repository, settings, cnpj_raiz=raiz)
 

@@ -398,13 +398,14 @@ def share_row(**overrides: Any) -> dict[str, Any]:
         share_total_pct=0.24,
         is_abaixo_porte=False,
         no_grupo=None,
+        razao_social=None,
     )
     row.update(overrides)
     return row
 
 
 def mantenedora_row(**overrides: Any) -> dict[str, Any]:
-    """Linha de `dim_mantenedora` (as 5 colunas publicadas)."""
+    """Linha de `dim_mantenedora` (as 6 colunas publicadas)."""
     row = null_row(
         "dim_mantenedora",
         cnpj_raiz_mantenedora="00012345",
@@ -412,6 +413,7 @@ def mantenedora_row(**overrides: Any) -> dict[str, Any]:
         no_municipio_principal="BELO HORIZONTE",
         nu_ano_ultimo_registro=2025,
         no_grupo="Rede CNPJ 00012345",
+        razao_social="MANTENEDORA MODELO LTDA",
     )
     row.update(overrides)
     return row
@@ -427,6 +429,7 @@ def rede_serie_municipal_row(**overrides: Any) -> dict[str, Any]:
         "n_unid_missing": 0,
         "qt_mat_privada": 172322.0,
         "n_escolas_privadas": 819,
+        "razao_social": None,
     }
     row.update(overrides)
     return row
@@ -447,6 +450,7 @@ def rede_serie_estadual_row(**overrides: Any) -> dict[str, Any]:
         "municipio_maior_co_municipio": "3106200",
         "municipio_maior_no_municipio": "Belo Horizonte",
         "municipio_maior_mat_rede": 4984,
+        "razao_social": None,
     }
     row.update(overrides)
     return row
@@ -1055,19 +1059,30 @@ class FakeRepository:
             chave = row["id_entidade"]
             atual = agregadas.setdefault(
                 chave,
-                {"id_entidade": chave, "n_unid": 0, "municipios": set(), "mat_rede": None},
+                {
+                    "id_entidade": chave,
+                    "n_unid": 0,
+                    "municipios": set(),
+                    "mat_rede": None,
+                    "razao_social": None,
+                },
             )
             atual["n_unid"] += row.get("n_unidades") or 0
             if row.get("co_municipio") is not None:
                 atual["municipios"].add(row["co_municipio"])
             if row.get("mat_entidade") is not None:
                 atual["mat_rede"] = (atual["mat_rede"] or 0) + row["mat_entidade"]
+            # `LEFT JOIN dim_mantenedora`: o mesmo valor em todas as linhas da
+            # raiz; NULL quando a raiz não tem empresa na RFB.
+            if row.get("razao_social") is not None:
+                atual["razao_social"] = row["razao_social"]
         linhas = [
             {
                 "id_entidade": item["id_entidade"],
                 "n_unid": item["n_unid"],
                 "n_mun": len(item["municipios"]),
                 "mat_rede": item["mat_rede"],
+                "razao_social": item["razao_social"],
             }
             for item in agregadas.values()
             if item["n_unid"] > 1

@@ -312,12 +312,17 @@ _DIM_GEOGRAFIA: Final[dict[str, str]] = {
     "is_mg": BOOLEAN,
 }
 
+#: `dim_mantenedora` (`serving-marts/mvp-7`, card `t_91a67e85`): 6 colunas
+#: publicadas. `razao_social` é a razão social da empresa na Receita Federal
+#: (dados abertos do CNPJ) — `NULL` quando a raiz não tem empresa na RFB;
+#: `no_grupo` continua sendo o rótulo do Censo (`'Rede CNPJ <raiz>'`).
 _DIM_MANTENEDORA: Final[dict[str, str]] = {
     "cnpj_raiz_mantenedora": STRING,
     "cnpj_completo_amostra": STRING,
     "no_municipio_principal": STRING,
     "nu_ano_ultimo_registro": INTEGER,
     "no_grupo": STRING,
+    "razao_social": STRING,
 }
 
 #: Dimensão corrente da geolocalização da escola (`A3` do plano). 13 colunas, com

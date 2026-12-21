@@ -13,13 +13,22 @@ from panorama_api.schemas.markets import ShareItem
 
 
 class Mantenedora(BaseModel):
-    """Linha de `dim_mantenedora` — as 5 colunas publicadas, sem agregação."""
+    """Linha de `dim_mantenedora` — as 6 colunas publicadas, sem agregação."""
 
     cnpj_raiz_mantenedora: str = Field(description="Raiz do CNPJ (8 dígitos, string)")
     no_grupo: str | None = Field(
         description=(
             "Rótulo estável do censo (`'Rede CNPJ <raiz>'`). **Não** é a razão "
-            "social da empresa."
+            "social da empresa; é o fallback de exibição quando `razao_social` "
+            "é `null`."
+        )
+    )
+    razao_social: str | None = Field(
+        description=(
+            "Razão social da mantenedora na Receita Federal (dados abertos do "
+            "CNPJ, competência do arquivo publicado), repassada de "
+            "`dim_mantenedora.razao_social`. `null` quando a raiz não tem "
+            "empresa na RFB — nunca um rótulo fabricado."
         )
     )
     no_municipio_principal: str | None
@@ -181,6 +190,15 @@ class RedeResumo(BaseModel):
     """`data` de `GET /v1/mantenedoras/{cnpj_raiz}/resumo`."""
 
     cnpj_raiz_mantenedora: str
+    razao_social: str | None = Field(
+        description=(
+            "Razão social da mantenedora na Receita Federal (dados abertos do "
+            "CNPJ), de `dim_mantenedora.razao_social` via `LEFT JOIN` na série. "
+            "`null` quando a raiz não tem empresa na RFB — nunca um rótulo "
+            "fabricado; a web usa `no_grupo`/`Rede CNPJ <raiz>` como fallback "
+            "de exibição."
+        )
+    )
     co_municipio: str | None = Field(
         description="Código IBGE do recorte municipal; `null` no recorte estadual (MG)."
     )

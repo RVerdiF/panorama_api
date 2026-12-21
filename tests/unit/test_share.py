@@ -45,6 +45,7 @@ def test_share_mantenedora_usa_no_grupo(client, repository):
             id_entidade="00012345",
             no_entidade=None,
             no_grupo="GRUPO MODELO",
+            razao_social="SERVICO SOCIAL DA INDUSTRIA, DEPARTAMENTO REGIONAL DE MINAS GERAIS (SESI / DRMG)",
             n_unidades=4,
         )
     ]
@@ -55,7 +56,48 @@ def test_share_mantenedora_usa_no_grupo(client, repository):
     ).json()["data"]["items"][0]
 
     assert item["no_entidade"] == "GRUPO MODELO"
+    assert item["razao_social"] == (
+        "SERVICO SOCIAL DA INDUSTRIA, DEPARTAMENTO REGIONAL DE MINAS GERAIS "
+        "(SESI / DRMG)"
+    )
     assert item["n_unidades"] == 4
+
+
+def test_share_mantenedora_sem_nome_na_rfb_traz_razao_social_null(client, repository):
+    repository.municipios = [municipio_row()]
+    repository.markets = [market_row(etapa="bas")]
+    repository.share = [
+        share_row(
+            entidade_tipo="mantenedora",
+            id_entidade="00012345",
+            no_entidade=None,
+            no_grupo="GRUPO MODELO",
+            razao_social=None,
+            n_unidades=4,
+        )
+    ]
+
+    item = client.get(
+        "/v1/markets/3106200/share",
+        params={"ano": 2025, "etapa": "bas", "entidade_tipo": "mantenedora"},
+    ).json()["data"]["items"][0]
+
+    assert item["razao_social"] is None
+    assert item["no_entidade"] == "GRUPO MODELO"
+
+
+def test_share_escola_mantem_razao_social_null(client, repository):
+    """`entidade_tipo=escola` nunca expõe razão social, mesmo se a linha trouxer."""
+    repository.municipios = [municipio_row()]
+    repository.markets = [market_row(etapa="bas")]
+    repository.share = [share_row(razao_social="NAO DEVE VAZAR")]
+
+    item = client.get(
+        "/v1/markets/3106200/share", params={"ano": 2025, "etapa": "bas"}
+    ).json()["data"]["items"][0]
+
+    assert item["no_entidade"] == "ESCOLA MODELO"
+    assert item["razao_social"] is None
 
 
 def test_share_escola_tem_n_unidades_null(client, repository):
