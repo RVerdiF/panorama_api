@@ -314,45 +314,30 @@ def test_ordenacao_liga_o_clique_mesmo_com_botao_no_ssr(
     assert 'antiga.textContent = ""' in js
 
 
-def test_app_css_nao_duplica_a_seta_do_th_ordenavel():
-    """O `::after` do app não vale para o `th.ordenavel` do protótipo.
+def test_app_css_nao_mantem_um_segundo_sistema_de_cabecalho_ordenavel():
+    """F3 (`t_e8cc9be5`): um só sistema de cabeçalho ordenável.
 
-    O `th.ordenavel` traz o `span` literal da seta (governado pelo
-    `panorama.css` vendorizado). A regra `th[data-tipo][aria-sort]
-    button::after` também casava com ele (todo `th.ordenavel` tem
-    `data-tipo`), e o cabeçalho mostrava duas setas — o `span` e o
-    `::after`. A regra fica restrita a `:not(.ordenavel)`, que é o
-    mecanismo antigo das tabelas da ficha.
+    O vencedor é o do protótipo (`th.ordenavel button`, `panorama.css:546-560`):
+    todo `th[data-tipo]` do SSR já sai com `class="ordenavel"`, o `<button>` e o
+    `<span>` da seta, então o bloco app-only
+    `th[data-tipo]:not(.ordenavel)` era regra morta (o `:not` nunca casava) e
+    saiu — com ele o `::after` que duplicava a seta. O único `th[data-tipo]` que
+    resta no app.css é o alinhamento numérico da célula (`="numero"`, sem
+    botão nem seta).
     """
     css = (STATIC / "app.css").read_text(encoding="utf-8")
     sem_comentario = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
 
-    assert "th[data-tipo]:not(.ordenavel)[aria-sort] button::after" in sem_comentario
-    assert "th[data-tipo]:not(.ordenavel)[aria-sort=\"descending\"] button::after" in (
-        sem_comentario
-    )
-    # Nenhuma regra `th[data-tipo]` alcança o `th.ordenavel` do índice.
-    for seletor in re.findall(r"th\[data-tipo\][^{},]*", sem_comentario):
-        assert ":not(.ordenavel)" in seletor, seletor
+    assert "th[data-tipo]:not(.ordenavel)" not in sem_comentario
+    assert "button::after" not in sem_comentario
+    # Nenhum `th[data-tipo]` solto (com atributo ou classe) no seletor.
+    assert not re.findall(r"th\[data-tipo\](?!\s*=)[^{},]*", sem_comentario)
 
-
-def test_app_css_preserva_a_geometria_do_th_ordenavel():
-    """O bloco de ordenação do app não redefine o `th.ordenavel` do design.
-
-    O `panorama.css` vendorizado dá ao `th.ordenavel button` padding
-    `12px 11px` e altura natural. O bloco app-only (pensado para o botão
-    que o `app.js` cria) declara `padding: 11px 12px` e `min-height: 44px`;
-    sem o `:not(.ordenavel)`, ele vencia por vir depois no cascade e
-    alargava cada coluna — a tabela de 7 colunas passava do container em
-    1280 e a coluna "Ficha" era cortada. Aqui a proteção é estrutural:
-    todo seletor do bloco que casa com `th[data-tipo]` carrega
-    `:not(.ordenavel)`, e a geometria do design fica valendo.
-    """
-    css = (STATIC / "app.css").read_text(encoding="utf-8")
-    sem_comentario = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
-
-    for seletor in re.findall(r"[^{}]*th\[data-tipo\][^{}]*\{", sem_comentario):
-        assert ":not(.ordenavel)" in seletor, seletor
+    # O sistema do protótipo (padding, hover, seta no `span`) segue intacto.
+    panorama = (STATIC / "prototipo" / "panorama.css").read_text(encoding="utf-8")
+    assert "th.ordenavel button {" in panorama
+    assert "padding: 12px 11px;" in panorama
+    assert "th.ordenavel button span { opacity: 0; font-size: 10px; }" in panorama
 
     # A célula do nome quebra em duas linhas, como no protótipo (a regra
     # numérica `nowrap` alargava a coluna e estourava o container).

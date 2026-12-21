@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "partials/macros.html" import trilha with context %}
 {% block titulo %}Busca de escolas — Panorama Escola{% endblock %}
 
 {#
@@ -17,11 +18,7 @@
 #}
 {% block conteudo %}
   <div class="tela-topo">
-    <p class="trilha">
-      <a href="{{ href_inicio }}">Início</a>
-      <span aria-hidden="true">›</span>
-      <span>Escolas</span>
-    </p>
+    {{ trilha([{"href": href_inicio, "rotulo": "Início"}, {"rotulo": "Escolas"}]) }}
     <h1>Busca de escolas na rede privada</h1>
     <p class="tela-sub">Cruze nome, município, etapa e situação de funcionamento. Matrícula, participação municipal e variação anual aparecem na mesma linha.</p>
   </div>
@@ -123,7 +120,7 @@
       <p class="painel__nota">Ordenável por qualquer coluna. Nenhum total é exibido: a paginação usa apenas “tem mais”.</p>
     </div>
 
-    <div class="tabela-rolagem">
+    <div class="tabela-rolagem" role="region" aria-label="Resultados da busca de escolas (tabela com rolagem)" tabindex="0">
       <table class="tabela" id="tabela-resultados">
         <caption id="caption-resultados">{% if linhas %}Mostrando {{ paginacao.mostrando }} do recorte · matrícula em {{ filtros.ano }}{% else %}Nenhuma escola para o recorte selecionado.{% endif %}</caption>
         <thead>

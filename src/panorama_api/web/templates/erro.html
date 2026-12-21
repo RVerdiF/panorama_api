@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "partials/macros.html" import trilha with context %}
 {% block titulo %}{{ titulo }} — Panorama Escola{% endblock %}
 
 {# Card D1-E5 (herança, D13): a tela de erro não tem contraparte no protótipo,
@@ -8,6 +9,7 @@
    `dl.rodape-meta`. Onde não há componente, HTML semântico sem classe. #}
 {% block conteudo %}
   <div class="tela-topo">
+    {{ trilha([{"href": href_inicio, "rotulo": "Início"}]) }}
     <h1>{{ titulo }}</h1>
     <p class="tela-sub">{{ detalhe }}</p>
   </div>

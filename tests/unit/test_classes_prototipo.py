@@ -99,19 +99,18 @@ PENDENTES: dict[str, frozenset[str]] = {
     # que nada legado (`.subtitulo`, `.encontra`, `.recorte`) volta.
     "inicio.html": frozenset(),
     # Por ultimo: comparar so recebe o shell, aguarda referencia do dono.
+    # F3 (`t_e8cc9be5`) encolheu: `subtitulo`/`dica`/`tabela-rolavel`/`recorte`
+    # sairam (viraram `.tela-sub`/`.painel__nota`, `.campo__dica`,
+    # `.tabela-rolagem` e `dl.lista-definicoes` do protótipo).
     "comparar.html": frozenset(
         {
             "campo--acao",
-            "dica",
             "formulario",
             "grupo-etapas",
             "lista-definicoes",
             "lista-regras",
             "nota",
-            "recorte",
             "serie-figura",
-            "subtitulo",
-            "tabela-rolavel",
         }
     ),
 }
