@@ -221,9 +221,11 @@ def contexto_base(
         "css_prototipo_url": assets().url("panorama.css"),
         "css_prototipo_telas_url": assets().url("panorama-telas.css"),
         # Inter 400 é a fonte do corpo: o `<head>` faz `preload` dela para o
-        # texto não esperar o parse do CSS (card V1 `t_423aa547`). A URL sai do
-        # mesmo registro — com hash, servida pelo app.
+        # texto não esperar o parse do CSS (card V1 `t_423aa547`). Source Serif
+        # 600 é a do H1 da landing (F0 `t_321d3d87`). As URLs saem do mesmo
+        # registro — com hash, servidas pelo app.
         "fonte_corpo_url": assets().url("inter-400.woff2"),
+        "fonte_titulo_url": assets().url("source-serif-600.woff2"),
         # Base única de JS do front (card `t_71b25279`): mesmo registro de
         # assets, mesma URL com hash, carregada com `defer` no `<head>`.
         "js_url": assets().url("app.js"),

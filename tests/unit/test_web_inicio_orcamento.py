@@ -36,9 +36,10 @@ A imagem da landing também é orçamento: o WebP servido com hash e
 
 As fontes são orçamento à parte (`test_web_fontes.py`): 6 arquivos, ≤ 360 KB.
 
-Além do peso, o orçamento inclui a forma dos recursos: **8 requests** na
+Além do peso, o orçamento inclui a forma dos recursos: **9 requests** na
 primeira visita (o HTML, quatro stylesheets, o `app.js` e o `landing.js` com
-`defer` — card `t_e42049c1` — e o `preload` da fonte do corpo, card V1), um
+`defer` — card `t_e42049c1` — e os dois `preload` de fonte: Inter 400, card V1,
+e Source Serif 600, F0 `t_321d3d87`), um
 `<img>` (a foto da banda), nenhum `<iframe>`, `@import` ou `url(` de origem
 externa no CSS. A página continua legível sem JS: os scripts são melhoria
 progressiva (revelação, contadores, progresso).

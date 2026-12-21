@@ -42,7 +42,7 @@
       <a href="#metodo">Método</a>
     </nav>
     <a class="lnav__cta" href="{{ app_prefix }}/" data-od-id="nav-abrir-prototipo">
-      Abrir protótipo
+      Explorar o Panorama
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg>
     </a>
   </div>
@@ -69,7 +69,7 @@
 
       <div class="hero__acoes" data-reveal>
         <a class="botao botao--primario" href="{{ app_prefix }}/" data-od-id="hero-cta">
-          Explorar o protótipo
+          Explorar o Panorama
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg>
         </a>
         <a class="botao botao--secundario" href="{{ app_prefix }}/escolas/31005371">Ver a ficha de uma escola</a>
@@ -309,13 +309,12 @@
 
   <section class="fecho" aria-labelledby="titulo-fecho">
     <h2 id="titulo-fecho" data-reveal>Comece pelo município. Ou pela escola que você já tem em mente.</h2>
-    <p data-reveal>Cinco telas navegáveis, sem backend. Leva menos de dois minutos para chegar ao primeiro número.</p>
+    <p data-reveal>Os números vêm do Censo Escolar (INEP), organizados ano a ano. Leva menos de dois minutos para chegar ao primeiro número.</p>
     <div class="fecho__acoes" data-reveal>
       <a class="botao botao--primario" href="{{ app_prefix }}/" data-od-id="fecho-cta">
-        Explorar o protótipo
+        Explorar o Panorama
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg>
       </a>
-      <a class="botao botao--secundario" href="/">Ver o sumário das telas</a>
     </div>
   </section>
 
@@ -329,16 +328,14 @@
         </span>
       </a>
       <p class="rodape__nota">
-        Protótipo de avaliação. Os 853 municípios de Minas Gerais são reais;
-        os números desta página vêm do Censo Escolar (INEP).
+        Dados do Censo Escolar · INEP. Os 853 municípios de Minas Gerais são reais;
+        os números desta página vêm dessa fonte.
       </p>
     </div>
     <nav class="rodape__links" aria-label="Links do rodapé">
       <a href="{{ app_prefix }}/">Escolas</a>
-      <a href="{{ app_prefix }}/mercados/">Municípios</a>
-      <a href="{{ app_prefix }}/mercados/3106200">Mercado</a>
-      <a href="{{ app_prefix }}/metodologia">Redes</a>
-      <a href="/">Sumário</a>
+      <a href="{{ href_mercados }}">Municípios</a>
+      <a href="{{ href_redes }}">Redes</a>
     </nav>
   </footer>
 

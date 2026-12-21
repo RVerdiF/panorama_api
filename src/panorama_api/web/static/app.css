@@ -97,16 +97,13 @@
   max-width: 74ch;
 }
 
-/* --- app-only: nota e seção --- */
+/* --- app-only: nota --- */
 .nota {
   margin: 0;
   font-size: var(--text-xs);
   color: var(--muted-strong);
   max-width: 62ch;
   line-height: 1.55;
-}
-.secao + .secao {
-  margin-top: var(--space-8);
 }
 
 /* --- app-only: formulários do SSR --- */
@@ -121,41 +118,13 @@
   border-radius: var(--radius-md);
   background: var(--surface-raise);
 }
-.campo label {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--fg-2);
-}
+/* O `.campo` e os controles vêm do protótipo (`panorama.css`: `.campo > label`,
+   `.campo input, .campo select` e `:hover`/`:focus-visible`). Aqui fica só o
+   `min-width: 0`: o `<input type="search">` e o `<select>` do formulário de
+   busca da comparação não podem estourar a coluna do grid (`.formulario`). */
 .campo input[type="search"],
 .campo select {
-  height: 46px;
-  width: 100%;
   min-width: 0;
-  padding: 0 13px;
-  font: inherit;
-  font-size: var(--text-base);
-  color: var(--fg);
-  background: var(--surface-raise);
-  border: 1px solid var(--muted);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--inset-well);
-  transition:
-    border-color var(--motion-fast) var(--ease-standard),
-    box-shadow var(--motion-fast) var(--ease-standard);
-}
-
-.campo input:hover,
-.campo select:hover {
-  border-color: var(--muted-strong);
-}
-
-.campo input:focus-visible,
-.campo select:focus-visible {
-  border-color: var(--accent);
-  box-shadow: var(--inset-well), var(--focus-ring);
 }
 
 /* Ação do formulário: mantém a coluna de `.campo`, então o botão estica na
@@ -168,22 +137,6 @@
    `.filtros` do protótipo vira regra app-only com o mesmo seletor e valor. */
 #form-busca .filtros + .filtros {
   margin-top: 16px;
-}
-.formulario button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 0 20px;
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  cursor: pointer;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-sm);
-  background: var(--accent);
-  color: var(--accent-on);
-  box-shadow: var(--bevel-btn), 0 1px 2px rgba(22, 33, 29, 0.22);
 }
 
 /* --- app-only: dica de campo (o .campo__dica é do bloco herdado) --- */
