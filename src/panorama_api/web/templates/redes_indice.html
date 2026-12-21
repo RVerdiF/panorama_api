@@ -13,8 +13,10 @@
    usa `<dl>` para `rodape-meta` (`meta-municipios`, `meta-rede`).
 
    Regras que o template respeita:
-   * `Rede` é o rótulo do Censo ("Rede CNPJ xx.xxx.xxx"): o nome da razão
-     social só entra com a PR-3 (não existe no `mvp-5`). Só a coluna `Ficha`
+   * `Rede` mostra a razão social da mantenedora na Receita Federal (dados
+     abertos do CNPJ, `dim_mantenedora.razao_social`); quando a razão social é
+     `null` (raiz sem empresa na RFB), cai no rótulo do Censo
+     (`Rede CNPJ xx.xxx.xxx`) como fallback. Só a coluna `Ficha`
      linka (decisão V4-d), para não dobrar as paradas de tabulação; o
      destino é a tela estadual da rede (`/app/redes/mantenedora/{raiz}?recorte=estado`);
    * ordem inicial é a do SQL (`mat_rede DESC NULLS LAST, id_entidade ASC`); o
@@ -69,7 +71,7 @@
     </div>
 
     <div class="nota-metodo">
-      <strong>Como ler:</strong> uma rede é um CNPJ raiz com mais de uma escola privada ativa no ano. O nome é o rótulo do Censo (<code>Rede CNPJ …</code>); a razão social da Receita Federal não está no contrato de dados. Matrícula somada das unidades ativas da rede no ano.
+      <strong>Como ler:</strong> uma rede é um CNPJ raiz com mais de uma escola privada ativa no ano. O nome é a razão social da mantenedora na Receita Federal (dados abertos do CNPJ, competência do arquivo publicado); quando o nome não é recuperado, a rede aparece pelo rótulo do Censo (<code>Rede CNPJ …</code>) como fallback. Matrícula somada das unidades ativas da rede no ano.
     </div>
   </section>
 
