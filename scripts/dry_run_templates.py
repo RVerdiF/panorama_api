@@ -89,6 +89,14 @@ RAZAO_EDUCACAO_ALVO_BYTES = 1048576
 RAZAO_EDUCACAO_MAX_BYTES = 8388608
 RAZAO_EDUCACAO_CONSULTAS = ("razao_educacao", "razao_educacao_edicao")
 
+#: Orçamento do ENEM por escola (`t_1a065e57`): `mart_escola_resultado`
+#: (18 colunas, 1 624 linhas publicadas). O card fixa alvo ≤ 1 MiB lidos —
+#: `--dry_run` mediu 290 656 bytes; o piso de faturamento do BigQuery é 10 MiB
+#: por consulta. O teto duro aqui é o próprio alvo do card: acima dele o
+#: script falha (exit 1) para a medição ser registrada e devolvida ao planner.
+ORCAMENTO_ENEM = ("school_enem",)
+ORCAMENTO_ENEM_MAX_BYTES = 1048576
+
 #: Orçamentos por conjunto de consultas medidas em `production_queries`.
 #: Cada entrada é `(consultas, teto em bytes, rótulo)`.
 ORCAMENTOS: tuple[tuple[tuple[str, ...], int, str], ...] = (
@@ -106,6 +114,11 @@ ORCAMENTOS: tuple[tuple[tuple[str, ...], int, str], ...] = (
         ORCAMENTO_CONTEXTO,
         ORCAMENTO_CONTEXTO_MAX_BYTES,
         "orçamento do /contexto",
+    ),
+    (
+        ORCAMENTO_ENEM,
+        ORCAMENTO_ENEM_MAX_BYTES,
+        "orçamento do /enem",
     ),
 )
 
@@ -166,6 +179,11 @@ def production_queries(project: str, dataset: str) -> dict[str, tuple[str, Param
         # (sem o filtro de ano o scan passa do teto de 256 MB).
         "school_etapa_razao": queries.school_etapa_razao(
             tabela, co_entidade=SAMPLE_CO_ENTIDADE, ano=2025
+        ),
+        # `/v1/schools/{co_entidade}/enem` (card `t_1a065e57`): lista plana da
+        # `mart_escola_resultado` (18 colunas, 2024–2025). Alvo ≤ 1 MiB lidos.
+        "school_enem": queries.school_enem(
+            tabela, co_entidade=SAMPLE_CO_ENTIDADE
         ),
         # `/v1/municipios/{co_municipio}/contexto` (card `t_d070bbf0`): uma linha
         # de `mart_contexto_municipio` (29 colunas), orçamento de 2 MiB.

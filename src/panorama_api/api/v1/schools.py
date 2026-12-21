@@ -15,6 +15,7 @@ from panorama_api.core import validation
 from panorama_api.core.errors import bad_request, invalid
 from panorama_api.repositories.serving import ServingRepository
 from panorama_api.schemas.competitors import CompetitorsResponse
+from panorama_api.schemas.enem import EnemResponse
 from panorama_api.schemas.indicators import IndicatorsResponse
 from panorama_api.schemas.schools import (
     EvolutionResponse,
@@ -46,6 +47,7 @@ SCHOOL_DETAIL_PARAMS = frozenset()
 LOCATION_PARAMS = frozenset()
 INDICATORS_PARAMS = frozenset({"ano"})
 COMPETITORS_PARAMS = frozenset()
+ENEM_PARAMS = frozenset()
 
 
 @router.get(
@@ -250,3 +252,39 @@ def school_competitors(
 ) -> CompetitorsResponse:
     entidade = validation.co_entidade(co_entidade)
     return service.school_competitors(repository, settings, co_entidade=entidade)
+
+
+@router.get(
+    "/schools/{co_entidade}/enem",
+    response_model=EnemResponse,
+    responses=PROBLEM_RESPONSES,
+    summary="Resultado do ENEM por escola (mart_escola_resultado)",
+    description=(
+        "Resultado do ENEM por escola privada ativa com ensino médio em MG "
+        "(2024–2025), fonte `mart_escola_resultado` (grão escola × ano). Lista "
+        "plana ordenada por `nu_ano_censo` ASC, uma linha por ano, sem "
+        "paginação e sem parâmetros de query (qualquer query string → 400). "
+        "**Sem cálculo**: nada de média geral composta e nada de arredondar — "
+        "as 5 médias de área (CN, CH, LC, MT, Redação) chegam com a precisão "
+        "publicada pelo mart. O piso N ≥ 10 e as flags são do mart: a rota "
+        "repassa `qt_participantes`, `is_sem_participante_enem` "
+        "(`qt_participantes=0` é zero observado, nunca ausência), "
+        "`is_abaixo_n_minimo` (`qt_participantes < 10`, médias `null`), "
+        "`qt_nota_*` e as médias já condicionadas. `NULL` nunca vira `0`. "
+        "`meta` traz `tabela: mart_escola_resultado`, "
+        "`universo: escolas_privadas_ativas_em_mg`, fonte INEP — microdados do "
+        "ENEM e as definições metodológicas (piso N ≥ 10; participante ≠ "
+        "matriculado; ausência explícita ≠ zero; cobertura 2024–2025). Escola "
+        "fora do universo do mart (pública, inativa, sem ensino médio ou fora "
+        "de MG) → 404 `NAO_ENCONTRADO` com o universo no detalhe; privada ativa "
+        "com EM sem linha no mart → 404. Nunca 200 com lista zerada."
+    ),
+    dependencies=[Depends(unknown_params_guard(ENEM_PARAMS))],
+)
+def school_enem(
+    co_entidade: str,
+    repository: ServingRepository = Depends(get_repository),
+    settings: Settings = Depends(get_app_settings),
+) -> EnemResponse:
+    entidade = validation.co_entidade(co_entidade)
+    return service.school_enem(repository, settings, co_entidade=entidade)

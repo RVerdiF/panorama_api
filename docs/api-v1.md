@@ -394,6 +394,50 @@ detalhe; privada ativa sem matrícula BAS observada (portanto sem linha na mart)
 A unidade de comparação é o município e o ano censitário: não existe filtro
 geográfico além de `co_municipio` e a resposta não traz lista nominal de escolas.
 
+### `GET /v1/schools/{co_entidade}/enem`
+Resultado do **ENEM por escola** (MG, 2024–2025), fonte
+`mart_escola_resultado` (grão `co_entidade × nu_ano_censo`) — contrato `mvp-6`.
+Lista plana ordenada por `nu_ano_censo ASC`, um item por linha do mart
+(escola × ano) nas 18 colunas publicadas, sem paginação e sem parâmetros de
+query (qualquer query string → 400). `data` é **array** `{data: [...], meta}`
+como `/v1/referencias/razao-educacao`, sem `page`.
+
+Campos por ano: identificação (`nu_ano_censo`, `co_entidade`, `sg_uf`,
+`co_municipio`, `no_entidade`), `qt_participantes`, `is_sem_participante_enem`,
+`is_abaixo_n_minimo`, `qt_nota_{cn,ch,lc,mt,redacao}` e
+`media_{cn,ch,lc,mt,redacao}`.
+
+**Sem cálculo.** Nada de média geral composta (só as 5 áreas publicadas), nada
+de arredondar: as médias chegam com a precisão do mart. O piso N ≥ 10 e as
+flags são do mart — a rota **não** reaplica a regra; repassa
+`is_sem_participante_enem` (`qt_participantes = 0` é zero observado, médias
+`null`) e `is_abaixo_n_minimo` (`qt_participantes < 10`, linha publicada com o N
+e médias `null`). `NULL` nunca vira `0`: área sem piso de 10 notas sai `null`
+mesmo com N total ≥ 10. `sg_uf` literal `MG` (sem parametrização de UF nesta
+etapa).
+
+`meta`: `ano_referencia` = ano mais recente da resposta, `etapa = bas` (rota sem
+dimensão de etapa), `universo = escolas_privadas_ativas_em_mg` (privadas ativas
+**com ensino médio** em MG), `fonte = {orgao: INEP, base: "microdados do ENEM",
+tabela: "mart_escola_resultado"}`, `avisos: []` e `definicoes` com as 5 notas
+metodológicas: `piso_n_minimo`, `participante_nao_matriculado`,
+`ausencia_nao_e_zero`, `cobertura` (2024–2025 apenas) e `media_por_area` (sem
+média geral).
+
+**Decisão 404 × `200 data: []` (decisão 3 do card `t_1a065e57`, pela convenção
+de `docs/contrato-respostas.md` R5):** escola fora do universo do mart
+(pública, inativa, sem ensino médio — inclusive `of_med` desconhecido, tri-estado
+— ou fora de MG) → **404 `NAO_ENCONTRADO`** com o universo no detalhe, como
+`/competitors`; escola privada ativa com EM sem linha no mart (sem resultado
+publicado) → 404; escola inexistente no recorte MG → 404. **Não existe
+`200 data: []`** nesta rota: o front (`[ENEM-3]`) não chama a rota para escolas
+fora do universo (renderiza "não se aplica" sem consulta) e o estado `data: []`
+do bloco é defesa do front. Ausência de dado nunca vira `200` zerado.
+
+**Custo:** `--dry_run` real (2026-12-21): **290 656 bytes** (0,3 MB) lidos —
+alvo do card ≤ 1 MB (`tabela` de custo abaixo). O BigQuery fatura no mínimo
+**10 MB por consulta** independentemente do volume lido.
+
 ### `GET /v1/markets/{co_municipio}`
 `ano` **obrigatório**, `etapa` opcional (sem ela, as 9 etapas do ano).
 Município ausente de `dim_geografia` com `is_mg` → 404 `NAO_ENCONTRADO`;
@@ -777,6 +821,32 @@ impedem ler a razão da POF como indicador municipal.
     demais itens da série ficam com esses campos `null` (ano não consultado).
     `fato_escola_etapa_ano` entra no `expected_schema.py` (validação de startup
     fail-closed). `bas` continua vindo de `mart_escola_indicadores`, inalterado.
+23. **ENEM por escola é rota dedicada, lista plana e pass-through** (`t_1a065e57`).
+    `GET /v1/schools/{co_entidade}/enem` lê `mart_escola_resultado` (contrato
+    `mvp-6` publicado no serving em 2026-12-21, geração 13) e devolve `data`
+    **array** (sem `page`), um item por linha do mart nas 18 colunas publicadas,
+    ordenado por `nu_ano_censo` ASC — mesmo formato da lista plana de
+    `/v1/referencias/razao-educacao`, não o objeto com `items` de
+    `/history`/`/competitors`. **Nenhum cálculo na API:** não há média geral
+    composta, nenhum arredondamento e nenhum `COALESCE`; o piso N ≥ 10 e as
+    flags (`is_abaixo_n_minimo`, `is_sem_participante_enem`) vêm do mart e são
+    repassados. A tabela entra em `expected_schema.py` (fail-closed: ausência
+    derruba o boot), a projeção é `_columns("mart_escola_resultado")` e a
+    consulta tem `sg_uf = 'MG'` literal (sem UF parametrizada nesta etapa).
+    `meta.universo` é o literal do card, `escolas_privadas_ativas_em_mg` (recorte
+    com ensino médio, mais estreito que `privadas_ativas_mg`), e `meta.fonte.base`
+    é `microdados do ENEM` (o dado não é do Censo Escolar). Decisão 3 (404 ×
+    `200 data: []`): fora do universo (pública, inativa, sem EM — inclusive
+    `of_med` desconhecido — ou fora de MG) → **404 `NAO_ENCONTRADO`** com o
+    universo no detalhe, pela convenção R5 de `docs/contrato-respostas.md` e
+    igual a `/competitors`; privada ativa com EM sem linha → 404.
+    `200 data: []` não existe nesta rota (o front `[ENEM-3]` não consulta escolas
+    fora do universo). O caminho 404 da escola de MG faz 2 consultas
+    (`get_school_enem` + `get_school`), como `/competitors`. O **bump** da versão
+    declarada (`mvp-5` → `mvp-6`/`mvp-7`) **não** entra neste card: é o mesmo
+    trabalho de 21 arquivos de `t_51b49fa2` e o contrato publicado hoje é
+    `mvp-7` (não `mvp-6`), então o bump precisa do seu próprio card com o alvo
+    correto.
 
 ## Custo por consulta (dry-run contra `panorama-escola-staging`, sem faturamento)
 
@@ -792,6 +862,7 @@ impedem ler a razão da POF como indicador municipal.
 | `rede_serie` / `rede_unidades` (`/v1/mantenedoras/{cnpj_raiz}/resumo`, `V7-D R1`) | **31 457 280 bytes faturados cada** (10 053 781 / 6 095 091 / 10 672 067 / 5 709 987 processados; vista = 62 914 560 faturados) — jobs reais `--nouse_cache` de 17/12/2026 |
 | `indicators` (runtime, 82 colunas) | **15 910 375 bytes** (15,9 MB) — medido em 2026-12-15 (card `t_517adc32`); baseline runtime 14 549 471 bytes (44 colunas) |
 | `school_etapa_razao` (`fato_escola_etapa_ano`, 9 colunas, escola × ano) | **218 406 865 bytes** (218,4 MB) — `--dry_run` de 2026-12-20 (card `t_fb487c9d`), teto 268 435 456 bytes; sem o filtro de `nu_ano_censo` o scan é ~1,56 GB e estoura o teto |
+| `school_enem` (`mart_escola_resultado`, 18 colunas, escola × ano) | **290 656 bytes** (0,3 MB; alvo do card ≤ 1 MiB) — `--dry_run` de 2026-12-21 (card `t_1a065e57`), teto do script 1 048 576 bytes; mínimo faturado do BigQuery = 10 MB por consulta |
 | `school_evolution` (`mart_escola`, 9 colunas) | **19 106 592 bytes** (19,1 MB) |
 | `market` (runtime) | **2 503 989 bytes** (2,5 MB) — medido em 2026-12-17 (card `t_f9b7b7d0`); `market_concentration` no mesmo dry-run = 4 630 469 bytes |
 | `competidores` | 14,6 MB |
@@ -838,6 +909,16 @@ template legado, não o runtime) e `market` em 2026-12-17 (card `t_f9b7b7d0`),
 **2 503 989 bytes** — `market_concentration` no mesmo dry-run deu
 **4 630 469 bytes**. O `indicators` fica abaixo do gatilho de 40 MiB
 (`41 943 040` bytes) e o `market` abaixo do teto de 32 MiB (`33 554 432` bytes).
+
+`school_enem` (ENEM por escola, card `t_1a065e57`) foi medido no
+`dry_run_templates.py` de 2026-12-21 com `co_entidade = 31000000`: **290 656
+bytes** (0,3 MB), abaixo do alvo do card (1 MiB = `1 048 576` bytes, teto
+duro do script) e de qualquer teto global. A view tem 1 624 linhas publicadas
+(2024–2025) e a consulta é o pass-through das 18 colunas com filtro por escola:
+o custo é dominado pela leitura das colunas do filtro, não pela projeção. O
+`--dry_run` real com `co_entidade = 31000001` deu o mesmo valor
+(`290 656` bytes). O **mínimo faturado** do BigQuery (10 MB por consulta) vale
+mesmo assim para uma requisição — o dry-run não fatura.
 
 `school_etapa_razao` (razão aproximada por etapa, card `t_fb487c9d`) foi medido
 no `dry_run_templates.py` de 2026-12-20 com `co_entidade = 31000000` e

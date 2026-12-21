@@ -55,6 +55,10 @@ MART_ESCOLA_SELECT: Final = _columns(
 )
 MART_ESCOLA_INDICADORES_SELECT: Final = _columns("mart_escola_indicadores")
 MART_COMPETIDORES_SELECT: Final = _columns("mart_competidores")
+#: ENEM por escola (`mart_escola_resultado`, card `t_1a065e57`): as 18 colunas
+#: publicadas, derivadas do schema esperado. Pass-through — nenhuma média
+#: composta, nenhum arredondamento e nenhum `COALESCE` (NULL ≠ 0).
+MART_ESCOLA_RESULTADO_SELECT: Final = _columns("mart_escola_resultado")
 MART_MERCADO_SELECT: Final = _columns("mart_mercado")
 MART_CONCENTRACAO_SELECT: Final = _columns("mart_concentracao")
 #: Contexto municipal (`t_d070bbf0`): as 29 colunas publicadas. A projeção é
@@ -338,6 +342,24 @@ def school_competidores(fq: TableRef, *, co_entidade: str) -> tuple[str, Params]
         f"SELECT {MART_COMPETIDORES_SELECT}\n"
         f"FROM {fq('mart_competidores')}\n"
         "WHERE co_entidade = @co_entidade\n"
+        "ORDER BY nu_ano_censo ASC"
+    )
+    return sql, [("co_entidade", "STRING", co_entidade)]
+
+
+def school_enem(fq: TableRef, *, co_entidade: str) -> tuple[str, Params]:
+    """Resultado do ENEM por escola (`mart_escola_resultado`, grão escola × ano).
+
+    Lista plana ordenada por `nu_ano_censo` ASC, com `sg_uf = 'MG'` literal
+    (decisão 7 do card `t_1a065e57`: sem parametrização de UF nesta etapa). A
+    consulta é pass-through: o piso N ≥ 10 e as flags (`is_abaixo_n_minimo`,
+    `is_sem_participante_enem`) vêm do mart e não são reaplicados aqui. Sem
+    `COALESCE` e sem agregação — `NULL` nunca vira `0`.
+    """
+    sql = (
+        f"SELECT {MART_ESCOLA_RESULTADO_SELECT}\n"
+        f"FROM {fq('mart_escola_resultado')}\n"
+        "WHERE co_entidade = @co_entidade AND sg_uf = 'MG'\n"
         "ORDER BY nu_ano_censo ASC"
     )
     return sql, [("co_entidade", "STRING", co_entidade)]

@@ -452,6 +452,32 @@ _FATO_ESCOLA_ETAPA_ANO: Final[dict[str, str]] = {
     "is_razao_alunos_docente_abaixo_porte": BOOLEAN,
 }
 
+#: `mart_escola_resultado` (contrato `mvp-6`, card `t_1a065e57`): resultado do
+#: ENEM por escola (MG, 2024–2025), grão `(co_entidade, nu_ano_censo)`. As 18
+#: colunas publicadas, tipos conforme `INFORMATION_SCHEMA.COLUMNS` de
+#: `panorama-escola-staging.panorama_serving` (consulta em 2026-12-21). Todas
+#: entram: a projeção da rota é `_columns(table)`, derivada deste dict.
+_MART_ESCOLA_RESULTADO: Final[dict[str, str]] = {
+    "nu_ano_censo": INTEGER,
+    "co_entidade": STRING,
+    "sg_uf": STRING,
+    "co_municipio": STRING,
+    "no_entidade": STRING,
+    "qt_participantes": INTEGER,
+    "is_sem_participante_enem": BOOLEAN,
+    "is_abaixo_n_minimo": BOOLEAN,
+    "qt_nota_cn": INTEGER,
+    "qt_nota_ch": INTEGER,
+    "qt_nota_lc": INTEGER,
+    "qt_nota_mt": INTEGER,
+    "qt_nota_redacao": INTEGER,
+    "media_cn": FLOAT,
+    "media_ch": FLOAT,
+    "media_lc": FLOAT,
+    "media_mt": FLOAT,
+    "media_redacao": FLOAT,
+}
+
 #: tabela -> {coluna: tipo}. Só tabelas usadas pela v1.
 EXPECTED_COLUMNS: Final[dict[str, dict[str, str]]] = {
     "dim_escola": _DIM_ESCOLA,
@@ -463,6 +489,7 @@ EXPECTED_COLUMNS: Final[dict[str, dict[str, str]]] = {
     "mart_contexto_municipio": _MART_CONTEXTO_MUNICIPIO,
     "mart_escola": _MART_ESCOLA,
     "mart_escola_indicadores": _MART_ESCOLA_INDICADORES,
+    "mart_escola_resultado": _MART_ESCOLA_RESULTADO,
     "mart_competidores": _MART_COMPETIDORES,
     "mart_mercado": _MART_MERCADO,
     "mart_concentracao": _MART_CONCENTRACAO,

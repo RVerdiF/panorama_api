@@ -27,8 +27,8 @@ zeros (ver R5).
 | `contract` / `contract_version` | `panorama_escola/publish/marts_contract.json` → `serving-marts` / `mvp-5` | par declarado fixado em um único ponto do código (`src/panorama_api/contract.py`), sobrescrevível por `API_CONTRACT_VERSION` no manifesto. A versão declarada **não** é a verdade de runtime: quem prova que o dataset corresponde é a validação de schema do startup (`expected_schema.py` + `core/startup.py`). O que está publicado de fato (run, geração, anos) vem de `meta_publicacao` (`GET /v1/meta`) |
 | `ano_referencia` | `nu_ano_censo` (not_null em todos os marts) | ano efetivamente servido; `null` quando a resposta não tem recorte de ano (ex.: dimensão corrente, `/v1/meta`) |
 | `etapa` | `etapa` | enum `bas`, `creche`, `pre`, `fund_ai`, `fund_af`, `med`, `prof`, `eja`, `esp`. `bas` é o total oficial (`qt_mat_bas`) — **nunca** somar subetapas para obtê-lo. `null` quando a resposta cobre as 9 etapas |
-| `universo` | recorte populacional do endpoint | `escolas_ativas_mg` (mercado, share, share de mantenedora), `privadas_ativas_mg` (indicadores, competidores), `escolas_mg` (`dim_escola`/`mart_escola`/`dim_mantenedora`, que incluem escolas inativas e redes sem escola ativa), `publicacao` (só `/v1/meta`, que descreve a publicação) |
-| `fonte` | INEP — Censo Escolar, via `serving-marts` | `{"orgao":"INEP","base":"Censo Escolar","tabela":"<mart ou view>"}` — a tabela apontada é sempre uma view estável do contrato |
+| `universo` | recorte populacional do endpoint | `escolas_ativas_mg` (mercado, share, share de mantenedora), `privadas_ativas_mg` (indicadores, competidores), `escolas_privadas_ativas_em_mg` (ENEM por escola — privadas ativas **com ensino médio** em MG), `escolas_mg` (`dim_escola`/`mart_escola`/`dim_mantenedora`, que incluem escolas inativas e redes sem escola ativa), `publicacao` (só `/v1/meta`, que descreve a publicação) |
+| `fonte` | INEP — Censo Escolar, via `serving-marts` (INEP — microdados do ENEM no `/enem`) | `{"orgao":"INEP","base":"Censo Escolar","tabela":"<mart ou view>"}` — a tabela apontada é sempre uma view estável do contrato; no `/v1/schools/{co_entidade}/enem` a `base` é `microdados do ENEM` (`mart_escola_resultado`) |
 | `cobertura` | contagens `n_escolas_*` do `mart_mercado` | obrigatório onde a resposta tem agregado; ver R3 |
 | `avisos` | `is_abaixo_porte`, `flg_metodologia_incomparavel`, fallback de anos | lista de códigos aplicáveis (ex.: `IS_ABAIXO_PORTE`, `METODOLOGIA_INCOMPARAVEL_<ano>`, `ANOS_DE_FALLBACK_ENV`); lista vazia quando não há |
 | `definicoes` | texto contratual | definições semânticas obrigatórias do payload (ex.: `retencao_liquida_proxy_pct`, ver R4) |
@@ -158,6 +158,22 @@ Duas coisas diferentes, com fontes diferentes:
   linha no recorte responde **200** com `data.items: []` e `page.returned: 0`;
   um item presente traz os valores da mart **sem recalcular** percentuais — e um
   município ausente da resposta não é 0% de share.
+- **ENEM por escola** (`/v1/schools/{co_entidade}/enem`, card `t_1a065e57`,
+  fonte `mart_escola_resultado`, `mvp-6`). O piso N ≥ 10 e as flags moram no
+  mart e a API **não** reaplica a regra: repassa `is_abaixo_n_minimo`
+  (`qt_participantes < 10`, linha publicada com o N e médias `null`),
+  `is_sem_participante_enem` (`qt_participantes = 0` é zero observado, médias
+  `null` — nunca nota zero) e as médias já condicionadas por área. `NULL` de
+  área (N de notas da área < 10) sai `null`, nunca `0`; `NULL` nunca vira `0`.
+  Sem cálculo: não existe média geral composta e as médias não são arredondadas
+  (o valor e a precisão são do mart). A fonte é o microdado do ENEM
+  (`meta.fonte.base = "microdados do ENEM"`), não o Censo Escolar; a cobertura é
+  2024–2025 apenas e `meta.definicoes` traz as 5 notas metodológicas
+  (`piso_n_minimo`, `participante_nao_matriculado`, `ausencia_nao_e_zero`,
+  `cobertura`, `media_por_area`). As 18 colunas da view saem como publicadas.
+  O endpoint **não** responde `200 data: []`: escolas fora do universo (pública,
+  inativa, sem EM ou fora de MG) recebem **404 `NAO_ENCONTRADO`** (R5), nunca
+  `200` com lista zerada — e o front não as consulta.
 
 ## R3. Histórico da escola e `mart_mercado`
 

@@ -304,6 +304,38 @@ def competidor_row(**overrides: Any) -> dict[str, Any]:
     return row
 
 
+def enem_row(**overrides: Any) -> dict[str, Any]:
+    """Linha de `mart_escola_resultado` (escola × ano).
+
+    Default = resultado de 2025 (`qt_participantes=68`, médias publicadas) para
+    que overrides provem flags, NULL e zero observado. Os valores das médias
+    são os publicados pelo mart (precisão cheia — nada é arredondado pela API).
+    """
+    row = null_row(
+        "mart_escola_resultado",
+        nu_ano_censo=2025,
+        co_entidade="31000001",
+        sg_uf="MG",
+        co_municipio="3106200",
+        no_entidade="ESCOLA MODELO",
+        qt_participantes=68,
+        is_sem_participante_enem=False,
+        is_abaixo_n_minimo=False,
+        qt_nota_cn=68,
+        qt_nota_ch=68,
+        qt_nota_lc=68,
+        qt_nota_mt=68,
+        qt_nota_redacao=68,
+        media_cn=654.9161764705879,
+        media_ch=652.6617647058822,
+        media_lc=650.0911764705883,
+        media_mt=815.5867647058824,
+        media_redacao=875.8823529411765,
+    )
+    row.update(overrides)
+    return row
+
+
 def market_row(**overrides: Any) -> dict[str, Any]:
     row = null_row(
         "mart_mercado",
@@ -617,6 +649,7 @@ class FakeRepository:
         history: list[dict[str, Any]] | None = None,
         indicators: list[dict[str, Any]] | None = None,
         competidores: list[dict[str, Any]] | None = None,
+        enem: list[dict[str, Any]] | None = None,
         municipios: list[dict[str, Any]] | None = None,
         markets: list[dict[str, Any]] | None = None,
         concentracao: list[dict[str, Any]] | None = None,
@@ -639,6 +672,8 @@ class FakeRepository:
         self.history = history or []
         self.indicators = indicators or []
         self.competidores = competidores or []
+        #: Linhas de `mart_escola_resultado` (ENEM por escola, escola × ano).
+        self.enem = enem or []
         self.municipios = municipios or []
         self.markets = markets or []
         self.concentracao = concentracao or []
@@ -806,6 +841,16 @@ class FakeRepository:
     def get_school_competidores(self, **kwargs: Any) -> list[dict[str, Any]]:
         self._record("get_school_competidores", kwargs)
         rows = [r for r in self.competidores if r["co_entidade"] == kwargs["co_entidade"]]
+        return sorted(rows, key=lambda r: r["nu_ano_censo"])
+
+    def get_school_enem(self, co_entidade: str) -> list[dict[str, Any]]:
+        """Espelha `queries.school_enem`: filtro por escola + `sg_uf='MG'`, ano ASC."""
+        self._record("get_school_enem", {"co_entidade": co_entidade})
+        rows = [
+            r
+            for r in self.enem
+            if r["co_entidade"] == co_entidade and r.get("sg_uf") == "MG"
+        ]
         return sorted(rows, key=lambda r: r["nu_ano_censo"])
 
     def school_exists(self, co_entidade: str) -> bool:
