@@ -55,7 +55,7 @@ ESPERADO = {
         "Mudanças ao longo do tempo",
         "Localização",
         "Detalhe cadastral",
-        "Espaço reservado — ENEM e POF",
+        "Resultado no ENEM",
         "Ranking municipal por matrícula",
     ],
     "/app/mercados/3106200": [
@@ -110,7 +110,7 @@ ESQUELETO = {
             "section.painel#mudancas",
             "section.painel#localizacao",
             "section.painel#cadastro",
-            "section.painel.painel--reservado#reservado-v7e",
+            "section.painel#enem",
             "section.painel",
             "dl.rodape-meta#meta-escola",
         ],
@@ -604,6 +604,7 @@ def _fixture() -> tuple[Settings, FakeRepository]:
         FakeRepository,
         competidor_row,
         concentracao_row,
+        enem_row,
         history_row,
         indicator_row,
         market_row,
@@ -661,6 +662,10 @@ def _fixture() -> tuple[Settings, FakeRepository]:
             )
         ],
         competidores=[competidor_row(co_entidade=COTEMIG)],
+        enem=[
+            enem_row(co_entidade=COTEMIG, nu_ano_censo=ano)
+            for ano in (2024, 2025)
+        ],
         municipios=[municipio_row()],
         markets=[
             market_row(nu_ano_censo=ano, etapa=etapa)

@@ -42,6 +42,7 @@ from panorama_api.core.errors import UpstreamUnavailable
 from panorama_api.web import dados
 from tests.unit.conftest import (
     competidor_row,
+    enem_row,
     evolution_row,
     history_row,
     indicator_row,
@@ -60,7 +61,7 @@ H2_NA_ORDEM = [
     "Mudanças ao longo do tempo",
     "Localização",
     "Detalhe cadastral",
-    "Espaço reservado — ENEM e POF",
+    "Resultado no ENEM",
     "Ranking municipal por matrícula",
 ]
 
@@ -199,6 +200,7 @@ def _ficha(
     if dependencia == "4" and situacao == "1":
         repository.indicators = [indicator_row()]
         repository.competidores = [competidor_row()]
+        repository.enem = [enem_row(nu_ano_censo=ano) for ano in (2024, 2025)]
     repository.locations = [location_row()]
     return _html(client.get(ESCOLA))
 
@@ -540,6 +542,7 @@ def test_privada_ativa_faz_sete_leituras_e_publica_inativa_cinco(client, reposit
         "school_exists",
         "get_school_location",
         "get_school_detail",
+        "get_school_enem",
     ]
     assert "get_school" not in _leituras(repository)
 

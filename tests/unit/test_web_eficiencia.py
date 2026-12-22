@@ -41,6 +41,7 @@ from panorama_api.web.conteudo import (
 )
 from tests.unit.conftest import (
     competidor_row,
+    enem_row,
     etapa_razao_row,
     evolution_row,
     history_row,
@@ -62,7 +63,7 @@ H2_NA_ORDEM = [
     "Mudanças ao longo do tempo",
     "Localização",
     "Detalhe cadastral",
-    "Espaço reservado — ENEM e POF",
+    "Resultado no ENEM",
     "Ranking municipal por matrícula",
 ]
 
@@ -92,6 +93,7 @@ def _ficha(client, repository, **indicador) -> str:
     ]
     repository.indicators = [indicator_row(**indicador)]
     repository.competidores = [competidor_row()]
+    repository.enem = [enem_row(nu_ano_censo=ano) for ano in (2024, 2025)]
     repository.evolution = [evolution_row()]
     return _html(client.get(ESCOLA))
 
@@ -566,6 +568,7 @@ def test_privada_ativa_mantem_as_leituras_de_e1_mais_evolution_e_location(
         "school_exists",
         "get_school_location",
         "get_school_detail",
+        "get_school_enem",
     ]
     assert "get_school" not in _leituras(repository)
     assert '<tbody id="corpo-eficiencia">' in _secao(html)
@@ -642,6 +645,7 @@ def test_privada_ativa_sem_linha_na_mart_mostra_nao_se_aplica(client, repository
         "school_exists",
         "get_school_location",
         "get_school_detail",
+        "get_school_enem",
     }
 
 

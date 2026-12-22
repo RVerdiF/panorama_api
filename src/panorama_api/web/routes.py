@@ -61,10 +61,12 @@ from panorama_api.web.conteudo import (
 from panorama_api.web.escola import (
     AVISO_ABAIXO_PORTE,
     AVISO_SIGILO_AGREGADO,
+    aplica_enem,
     contexto_cadastro,
     contexto_comparacao,
     contexto_concorrencia_na_ficha,
     contexto_eficiencia,
+    contexto_enem,
     contexto_localizacao,
     contexto_mudancas,
     contexto_visao_geral,
@@ -990,6 +992,24 @@ def escola(co_entidade: str, request: Request, ano: int | None = None) -> Respon
         if erro.code is not ErrorCode.NAO_ENCONTRADO:
             raise
     contexto.update(contexto_cadastro(detalhe))
+    # `[ENEM-3]`: painel "Resultado no ENEM". Só consulta a rota do ENEM para
+    # privada ativa COM ensino médio (a decisão sai de `history`, sem gasto);
+    # pública/inativa/sem EM (inclusive `of_med` desconhecido) mostra "não se
+    # aplica" sem consultar. 404 (privada ativa com EM sem linha no mart) vira
+    # bloco "sem dado" e qualquer outra falha vira `div.aviso` na seção — a
+    # ficha continua 200, sem derrubar o resto da página.
+    consulta_enem = aplica_enem(contexto["recente"])
+    enem = None
+    aviso_enem = False
+    if consulta_enem:
+        try:
+            enem = dados.enem_escola(request, co_entidade=co_entidade)
+        except ProblemError as erro:
+            if erro.code is not ErrorCode.NAO_ENCONTRADO:
+                aviso_enem = True
+        except UpstreamUnavailable:
+            aviso_enem = True
+    contexto.update(contexto_enem(aplica=consulta_enem, enem=enem, aviso=aviso_enem))
     return templates().TemplateResponse(request, "escola.html", contexto)
 
 

@@ -48,11 +48,11 @@
   (`section#oferta` | `section#concorrencia`, só os dois) → `section#rendimento`
   em largura total, fora da `.duas-col` → `section#eficiencia` (V9-E2) →
   `section#mudancas` (V9-E3) → `section#localizacao` (V9-E4) → `section#cadastro`
-  (V9-E5) → `section#reservado-v7e` (V9-E6, sem números, sem consulta) →
+  (V9-E5) → `section#enem` (ENEM-3, resultado do ENEM por escola) →
   ranking municipal → `dl#meta-escola` → rodapé. Ordem dos `<h2>`: Série de
   matrículas · Oferta por etapa · Posição no município · Rendimento ·
   Eficiência por etapa · Mudanças ao longo do tempo · Localização · Detalhe
-  cadastral · Espaço reservado — ENEM e POF · Ranking municipal por matrícula.
+  cadastral · Resultado no ENEM · Ranking municipal por matrícula.
 
   Um dado que a base não publica aparece como `sem dado` — nunca 0. Em
   especial a lista nominal de concorrentes do ranking: `mart_competidores`
@@ -443,28 +443,71 @@
     </div>
   </section>
 
-  {# V9-E6 (`t_15e3dbf7`): espaço reservado ENEM/POF, markup literal do
-     protótipo 15/12 (`panorama-escola-escola.html:224-242`), entre `#cadastro`
-     e o ranking. Sem números, sem consulta e sem rota nova: a posição e o
-     formato dos dois blocos dependem da decisão do V7-E. #}
-  <section class="painel painel--reservado" id="reservado-v7e" aria-labelledby="titulo-reservado">
+  {# ENEM-3 (`t_0d13e89c`): painel "Resultado no ENEM" literal ao protótipo
+     (`panorama-escola-escola.html:224-273`), entre `#cadastro` e o ranking.
+     Só para privada ativa com ensino médio (`aplica_enem`); fora do universo
+     mostra "não se aplica" SEM consultar a rota do ENEM. O piso N ≥ 10 e as
+     flags `is_sem_participante_enem`/`is_abaixo_n_minimo` são do mart — o
+     front não reaplica a regra e `null` nunca vira zero. #}
+  <section class="painel" id="enem" aria-labelledby="titulo-enem">
     <div class="painel__cabecalho">
-      <h2 id="titulo-reservado">Espaço reservado — ENEM e POF</h2>
-      <p class="painel__nota">A posição e o formato destes dois blocos dependem da decisão do V7-E; por isso ficam reservados aqui, sem números, para troca direta quando a decisão sair.</p>
+      <h2 id="titulo-enem">Resultado no ENEM</h2>
+      <p class="painel__nota">Média dos participantes da escola por área, em 2024 e 2025. Só existe para escolas privadas ativas com ensino médio.</p>
     </div>
-    <div class="slots-reservados">
-      <article class="slot-reservado" aria-labelledby="slot-enem">
-        <p class="slot-reservado__selo">Reservado · V7-E</p>
-        <h3 id="slot-enem">ENEM por escola</h3>
-        <p>Média dos participantes da escola por área e redação, com piso de N ≥ 10 participantes e ausência explícita (sem dado) abaixo do piso. Cobertura 2024–2025; fora do contrato de serving hoje.</p>
-      </article>
-      <article class="slot-reservado" aria-labelledby="slot-pof">
-        <p class="slot-reservado__selo">Reservado · V7-E</p>
-        <h3 id="slot-pof">Razão educação/renda — POF</h3>
-        <p>Despesa média mensal familiar com Educação dividida pelo rendimento total e variação patrimonial, por classe de rendimento (edição 2024–2025 e série 2017–2018). É contexto municipal, não da escola — a leitura precisa dessa ressalva.</p>
-      </article>
+    {% if motivo_enem %}
+    <div class="definicao">{{ motivo_enem }}</div>
+    {% elif aviso_enem %}
+    <div class="aviso">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 9v5"/><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none"/></svg>
+      <p>{{ aviso_enem }}</p>
     </div>
-    <div class="nota-metodo"><strong>Enquanto a decisão não sai:</strong> nenhum valor é exibido nestes espaços; o protótipo não inventa números para eles.</div>
+    {% elif enem and enem.linhas %}
+    <div class="tabela-rolagem" role="region" aria-label="Resultado no ENEM (tabela com rolagem)" tabindex="0">
+      <table class="tabela" id="tabela-enem">
+        <caption>Média dos participantes do ENEM por área — 2024 e 2025 (microdados INEP)</caption>
+        <thead>
+          <tr>
+            <th scope="col">Ano</th>
+            <th scope="col" class="num">Participantes</th>
+            <th scope="col" class="num">Ciências da Natureza</th>
+            <th scope="col" class="num">Ciências Humanas</th>
+            <th scope="col" class="num">Linguagens</th>
+            <th scope="col" class="num">Matemática</th>
+            <th scope="col" class="num">Redação</th>
+          </tr>
+        </thead>
+        <tbody id="corpo-enem">
+          {% for linha in enem.linhas %}
+          <tr>
+            <th scope="row">{{ linha.ano | fmt_ano }}</th>
+            {% if linha.participantes.estado == "valor" %}
+            <td class="num" data-valor="{{ linha.participantes.data_valor }}"{% if linha.participantes.titulo %} title="{{ linha.participantes.titulo }}"{% endif %}>{{ linha.participantes.texto }}{% if linha.participantes.selo %} <span class="estado" data-estado="abaixo-porte" title="{{ linha.participantes.selo }}"><span class="estado__marca" aria-hidden="true">&lt;10</span>{{ linha.participantes.selo }}</span>{% endif %}</td>
+            {% else %}
+            <td class="num" data-valor=""><span class="sem-dado">sem dado</span></td>
+            {% endif %}
+            {% for celula in linha.areas %}
+            {% if celula.estado == "valor" %}
+            <td class="num" data-valor="{{ celula.data_valor }}" title="{{ celula.titulo }}">{{ celula.texto }}</td>
+            {% else %}
+            <td class="num" data-valor=""><span class="sem-dado" title="{{ celula.titulo }}">{{ celula.texto }}</span></td>
+            {% endif %}
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <ul class="legenda-estados" aria-label="Legenda dos estados do ENEM">
+      <li><span class="estado" data-estado="sem-dado"><span class="estado__marca" aria-hidden="true">∅</span>sem dado</span> menos de 10 notas na área, ou escola sem participante</li>
+      <li><span class="estado" data-estado="abaixo-porte"><span class="estado__marca" aria-hidden="true">&lt;10</span>abaixo do piso</span> menos de 10 participantes (não há média publicada)</li>
+      <li><span class="estado" data-estado="abaixo-porte"><span class="estado__marca" aria-hidden="true">0</span>sem participante</span> escola do universo sem participante no ano (não é nota zero)</li>
+    </ul>
+    <div class="nota-metodo">
+      <strong>Como ler:</strong> média dos <strong>participantes</strong> do ENEM da escola por área (Ciências da Natureza, Ciências Humanas, Linguagens, Matemática e Redação), calculada pelo INEP e publicada só quando há <strong>pelo menos 10 participantes</strong> e <strong>10 notas na área</strong>. Quem faltou à prova não entra: participante ≠ aluno matriculado. A média é um retrato do grupo que fez a prova, não é índice de valor agregado nem medida de qualidade de ensino, e a cobertura do ENEM por escola só existe para <strong>2024 e 2025</strong> (antes disso o microdado não identifica a escola). Escola sem participante aparece como “sem participante”, não como nota zero. Fonte: ENEM — INEP, microdados 2024 e 2025.
+    </div>
+    {% else %}
+    <div class="nota-metodo"><p><strong>sem dado</strong> — resultado do ENEM indisponível para esta escola</p></div>
+    {% endif %}
   </section>
 
   {% if not motivo_concorrencia %}

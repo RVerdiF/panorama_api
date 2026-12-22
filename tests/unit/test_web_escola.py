@@ -33,6 +33,7 @@ from panorama_api.core.errors import UpstreamUnavailable
 from panorama_api.web.filters import fmt_ano
 from tests.unit.conftest import (
     competidor_row,
+    enem_row,
     evolution_row,
     history_row,
     indicator_row,
@@ -201,6 +202,7 @@ def _ficha_completa(client, repository, **indicador) -> str:
     repository.history = _serie(2025)
     repository.indicators = [indicator_row(**indicador)]
     repository.competidores = [competidor_row()]
+    repository.enem = [enem_row(nu_ano_censo=ano) for ano in (2024, 2025)]
     repository.evolution = [
         evolution_row(nu_ano_censo=2024, flg_nome_mudou=False),
         evolution_row(nu_ano_censo=2025, flg_nome_mudou=True, flg_oferta_mudou=None),
@@ -215,6 +217,7 @@ def test_escola_privada_ativa_faz_historico_e_indicadores(client, repository):
     repository.schools = [school_row()]
     repository.history = _serie(2024, 2025)
     repository.indicators = [indicator_row()]
+    repository.enem = [enem_row(nu_ano_censo=ano) for ano in (2024, 2025)]
     repository.evolution = [evolution_row()]
 
     html = _html(client.get(ESCOLA))
@@ -222,7 +225,8 @@ def test_escola_privada_ativa_faz_historico_e_indicadores(client, repository):
     # Card V2: a ficha fundiu a Visão geral e os indicadores/concorrência —
     # `history` alimenta série/oferta/rendimento; `indicators` alimenta KPIs,
     # posição e ranking; V9-E3 acrescenta `evolution` (1 vez para toda escola)
-    # e V9-E4 `school_exists` + `get_school_location` (2 leituras).
+    # e V9-E4 `school_exists` + `get_school_location` (2 leituras); ENEM-3
+    # acrescenta `get_school_enem` (1 leitura só para privada ativa com EM).
     leituras = _leituras(repository)
     assert leituras == [
         "get_school_history",
@@ -233,6 +237,7 @@ def test_escola_privada_ativa_faz_historico_e_indicadores(client, repository):
         "school_exists",
         "get_school_location",
         "get_school_detail",
+        "get_school_enem",
     ]
     assert "get_school" not in leituras
     assert "Série de matrículas" in html
@@ -345,6 +350,9 @@ def test_html_da_visao_geral_cabe_no_orcamento(client, repository):
     ]
     repository.history = _serie_cotemig()
     repository.indicators = [indicator_row(co_entidade=COTEMIG)]
+    repository.enem = [
+        enem_row(co_entidade=COTEMIG, nu_ano_censo=ano) for ano in (2024, 2025)
+    ]
     repository.evolution = [
         evolution_row(
             co_entidade=COTEMIG,
@@ -467,7 +475,7 @@ H2_NA_ORDEM = [
     "Mudanças ao longo do tempo",
     "Localização",
     "Detalhe cadastral",
-    "Espaço reservado — ENEM e POF",
+    "Resultado no ENEM",
     "Ranking municipal por matrícula",
 ]
 

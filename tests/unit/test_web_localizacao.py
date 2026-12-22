@@ -37,6 +37,7 @@ from panorama_api.web import dados
 from panorama_api.web.middleware import CSP_WEB
 from tests.unit.conftest import (
     competidor_row,
+    enem_row,
     evolution_row,
     history_row,
     indicator_row,
@@ -55,7 +56,7 @@ H2_NA_ORDEM = [
     "Mudanças ao longo do tempo",
     "Localização",
     "Detalhe cadastral",
-    "Espaço reservado — ENEM e POF",
+    "Resultado no ENEM",
     "Ranking municipal por matrícula",
 ]
 
@@ -138,6 +139,8 @@ def _ficha(
     ]
     repository.indicators = [indicator_row()]
     repository.competidores = [competidor_row()]
+    if dependencia == "4" and situacao == "1":
+        repository.enem = [enem_row(nu_ano_censo=ano) for ano in (2024, 2025)]
     repository.evolution = [evolution_row(**ano) for ano in anos_evolution]
     repository.locations = [] if location is None else [location]
     return _html(client.get(ESCOLA))
@@ -445,6 +448,7 @@ def test_privada_ativa_faz_seis_leituras_com_location_uma_vez(client, repository
         "school_exists",
         "get_school_location",
         "get_school_detail",
+        "get_school_enem",
     ]
     assert leituras.count("school_exists") == 1
     assert leituras.count("get_school_location") == 1
