@@ -5,9 +5,10 @@
 {# Tela da rede (`V7-D R2`) — DOM do protótipo `panorama-escola-rede.html`:
    `tela-topo` (trilha + h1 + tela-sub + subnav), `div#rede` com 4 `.kpi`,
    `section#serie` (gráfico + ilha JSON + `tabela--compacta`),
-   `div.duas-col.duas-col--iguais` com `section#unidades` (`ul.ranking`) e
-   `section#cobertura` (`tabela--matriz`), `dl#meta-rede` e o rodapé único do
-   shell (`partials/rodape.html`).
+   `section#unidades` (`ul.ranking`) e `section#cobertura`
+   (`tabela--matriz`) empilhadas em largura total como filhas diretas de
+   `div#rede`, `dl#meta-rede` e o rodapé único do shell
+   (`partials/rodape.html`).
 
    Regras que o template respeita:
    * zero atributo de estilo inline (CSP `style-src 'self'`): as barras usam
@@ -61,54 +62,52 @@
       </div>
     </section>
 
-    <div class="duas-col duas-col--iguais">
-      <section class="painel" id="unidades" aria-labelledby="titulo-unidades">
-        <div class="painel__cabecalho">
-          <h2 id="titulo-unidades">Unidades por matrícula</h2>
-          <p class="painel__nota">O número à esquerda é a posição da unidade no ranking municipal.</p>
-        </div>
-        {% if unidades %}
-        <ul class="ranking" id="unidades-rede">
-          {%- for unidade in unidades %}<li><span class="ranking__pos">{% if unidade.pos is not none %}{{ unidade.pos }}.{% else %}—{% endif %}</span><div><p class="ranking__nome"><a href="{{ app_prefix }}/escolas/{{ unidade.co_entidade }}">{{ unidade.nome }}</a></p><p class="ranking__meta">{% if unidade.mat is none %}sem matrícula publicada{% else %}{{ unidade.mat | fmt_contagem }} matrículas · {{ unidade.yoy_texto }}{% endif %}{% if unidade.municipio_link %} · <a class="acao-tabela" href="{{ unidade.municipio_link }}">{{ unidade.no_municipio }}</a>{% endif %}</p></div><span class="barra-share">{% if unidade.barra %}{{ unidade.barra }}{% endif %}<span class="barra-share__valor">{% if unidade.share is not none %}{{ unidade.share | fmt_nulo }}%{% else %}<span class="sem-dado">sem dado</span>{% endif %}</span></span></li>{% endfor -%}
-        </ul>
-        {% else %}
-        <div class="estado-vazio">
-          <h3>nenhuma unidade ativa em {{ ano | fmt_ano }}</h3>
-        </div>
-        {% endif %}
-        <div class="definicao">
-          <strong>Share da rede</strong> {{ definicao_share }}
-        </div>
-      </section>
+    <section class="painel" id="unidades" aria-labelledby="titulo-unidades">
+      <div class="painel__cabecalho">
+        <h2 id="titulo-unidades">Unidades por matrícula</h2>
+        <p class="painel__nota">O número à esquerda é a posição da unidade no ranking municipal.</p>
+      </div>
+      {% if unidades %}
+      <ul class="ranking" id="unidades-rede">
+        {%- for unidade in unidades %}<li><span class="ranking__pos">{% if unidade.pos is not none %}{{ unidade.pos }}.{% else %}—{% endif %}</span><div><p class="ranking__nome"><a href="{{ app_prefix }}/escolas/{{ unidade.co_entidade }}">{{ unidade.nome }}</a></p><p class="ranking__meta">{% if unidade.mat is none %}sem matrícula publicada{% else %}{{ unidade.mat | fmt_contagem }} matrículas · {{ unidade.yoy_texto }}{% endif %}{% if unidade.municipio_link %} · <a class="acao-tabela" href="{{ unidade.municipio_link }}">{{ unidade.no_municipio }}</a>{% endif %}</p></div><span class="barra-share">{% if unidade.barra %}{{ unidade.barra }}{% endif %}<span class="barra-share__valor">{% if unidade.share is not none %}{{ unidade.share | fmt_nulo }}%{% else %}<span class="sem-dado">sem dado</span>{% endif %}</span></span></li>{% endfor -%}
+      </ul>
+      {% else %}
+      <div class="estado-vazio">
+        <h3>nenhuma unidade ativa em {{ ano | fmt_ano }}</h3>
+      </div>
+      {% endif %}
+      <div class="definicao">
+        <strong>Share da rede</strong> {{ definicao_share }}
+      </div>
+    </section>
 
-      <section class="painel" id="cobertura" aria-labelledby="titulo-cobertura">
-        <div class="painel__cabecalho">
-          <h2 id="titulo-cobertura">Cobertura de etapas</h2>
-          <p class="painel__nota">O que cada unidade declara ofertar, sem somar etapas.</p>
-        </div>
-        <div class="tabela-rolagem" role="region" aria-label="Cobertura de etapas por unidade (tabela com rolagem)" tabindex="0">
-          <table class="tabela tabela--matriz">
-            <caption>Oferta por etapa em cada unidade</caption>
-            <thead>
-              <tr>
-                <th scope="col">Unidade</th>
-                {% for _campo, rotulo, titulo in colunas_oferta %}<th class="num" scope="col" title="{{ titulo }}">{{ rotulo }}</th>{% endfor %}
-              </tr>
-            </thead>
-            <tbody id="corpo-cobertura-rede">{% for linha in cobertura %}<tr><th scope="row">{{ linha.nome }}</th>{% for celula in linha.celulas %}<td class="num"><span class="oferta" data-estado="{{ celula.estado }}"><span class="oferta__ponto" aria-hidden="true"></span>{{ celula.texto }}</span></td>{% endfor %}</tr>{% else %}<tr><td colspan="8"><div class="estado-vazio"><h3>nenhuma unidade ativa em {{ ano | fmt_ano }}</h3></div></td></tr>{% endfor %}</tbody>
-          </table>
-        </div>
-        <p class="legenda legenda--pontos">
-          <span><i class="oferta" data-estado="sim"><span class="oferta__ponto"></span></i> oferta</span>
-          <span><i class="oferta" data-estado="nao"><span class="oferta__ponto"></span></i> não oferta</span>
-          <span><i class="oferta" data-estado="desconhecido"><span class="oferta__ponto"></span></i> desconhecido</span>
-        </p>
-        <div class="nota-metodo">
-          <strong>Como ler:</strong> cada célula é uma declaração isolada do Censo. Educação profissional é subconjunto do
-          ensino médio e educação especial é modalidade transversal — por isso a matriz não soma colunas.
-        </div>
-      </section>
-    </div>
+    <section class="painel" id="cobertura" aria-labelledby="titulo-cobertura">
+      <div class="painel__cabecalho">
+        <h2 id="titulo-cobertura">Cobertura de etapas</h2>
+        <p class="painel__nota">O que cada unidade declara ofertar, sem somar etapas.</p>
+      </div>
+      <div class="tabela-rolagem" role="region" aria-label="Cobertura de etapas por unidade (tabela com rolagem)" tabindex="0">
+        <table class="tabela tabela--matriz">
+          <caption>Oferta por etapa em cada unidade</caption>
+          <thead>
+            <tr>
+              <th scope="col">Unidade</th>
+              {% for _campo, rotulo, titulo in colunas_oferta %}<th class="num" scope="col" title="{{ titulo }}">{{ rotulo }}</th>{% endfor %}
+            </tr>
+          </thead>
+          <tbody id="corpo-cobertura-rede">{% for linha in cobertura %}<tr><th scope="row">{{ linha.nome }}</th>{% for celula in linha.celulas %}<td class="num"><span class="oferta" data-estado="{{ celula.estado }}"><span class="oferta__ponto" aria-hidden="true"></span>{{ celula.texto }}</span></td>{% endfor %}</tr>{% else %}<tr><td colspan="8"><div class="estado-vazio"><h3>nenhuma unidade ativa em {{ ano | fmt_ano }}</h3></div></td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+      <p class="legenda legenda--pontos">
+        <span><i class="oferta" data-estado="sim"><span class="oferta__ponto"></span></i> oferta</span>
+        <span><i class="oferta" data-estado="nao"><span class="oferta__ponto"></span></i> não oferta</span>
+        <span><i class="oferta" data-estado="desconhecido"><span class="oferta__ponto"></span></i> desconhecido</span>
+      </p>
+      <div class="nota-metodo">
+        <strong>Como ler:</strong> cada célula é uma declaração isolada do Censo. Educação profissional é subconjunto do
+        ensino médio e educação especial é modalidade transversal — por isso a matriz não soma colunas.
+      </div>
+    </section>
 
     <dl class="rodape-meta" id="meta-rede">
       <div><dt>Ano de referência</dt><dd>{{ ano | fmt_ano }}</dd></div>
