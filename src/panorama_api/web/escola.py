@@ -30,6 +30,7 @@ from markupsafe import Markup
 
 from panorama_api.contract import Etapa
 from panorama_api.schemas.common import Meta
+from panorama_api.schemas.enem import EnemItem, EnemResponse
 from panorama_api.schemas.competitors import Competicao
 from panorama_api.schemas.indicators import IndicatorItem
 from panorama_api.schemas.schools import (
@@ -42,6 +43,7 @@ from panorama_api.schemas.schools import (
 )
 from panorama_api.web import PREFIXO_WEB
 from panorama_api.web.conteudo import (
+    AVISO_SECAO_ENEM,
     DEFINICAO_CONCORRENCIA,
     ESTADOS_AUSENCIA,
     ETAPAS_EFICIENCIA,
@@ -66,6 +68,7 @@ from panorama_api.web.conteudo import (
     MOTIVO_RAZAO_ETAPA_NAO_APLICAVEL,
     MOTIVO_RAZAO_ETAPA_VALOR,
     MOTIVO_SECAO_COMPETIDORES,
+    MOTIVO_SECAO_ENEM,
     MOTIVO_SECAO_ESCOLA_INATIVA,
     MOTIVO_SECAO_ESCOLA_PUBLICA,
     MOTIVO_SECAO_INDICADORES,
@@ -97,7 +100,13 @@ from panorama_api.web.conteudo import (
     traduzir_aviso,
     traduzir_avisos,
 )
-from panorama_api.web.filters import SEM_DADO, fmt_ano, fmt_nulo
+from panorama_api.web.filters import (
+    SEM_DADO,
+    fmt_ano,
+    fmt_bruto,
+    fmt_contagem,
+    fmt_nulo,
+)
 from panorama_api.web.mercado import barra_share
 
 #: Códigos INEP usados na classificação (os mesmos de `services/schools.py`).
@@ -270,6 +279,19 @@ def pertence_ao_universo_privado(item: HistoryItem | None) -> bool:
         item.tp_dependencia == DEPENDENCIA_PRIVADA
         and item.tp_situacao_funcionamento == SITUACAO_ATIVA
     )
+
+
+def aplica_enem(item: HistoryItem | None) -> bool:
+    """O bloco ENEM existe para privada ativa **com ensino médio**.
+
+    A decisão sai do item mais recente de `history` (sem consulta): privada
+    ativa e `oferta.med is True`. `of_med` é tri-estado — desconhecido (`null`)
+    ou oferta ausente não prova ensino médio e cai em "não se aplica" sem
+    consultar a rota do ENEM (regra D8 do card `t_0d13e89c`).
+    """
+    if item is None or not pertence_ao_universo_privado(item):
+        return False
+    return item.oferta.med is True
 
 
 def _motivo(flag: bool | None, nome_flag: str) -> str | None:
@@ -1215,6 +1237,134 @@ def _valor_bruto(valor: int) -> str:
     return f"{valor:,}".replace(",", ".")
 
 
+#: Áreas do ENEM na ordem das colunas do protótipo: (campo da média, campo do
+#: N de notas da área). O piso N ≥ 10 e as flags são do mart — o front não
+#: reaplica a regra; `null` nunca vira `0`.
+ENEM_AREAS: tuple[tuple[str, str], ...] = (
+    ("media_cn", "qt_nota_cn"),
+    ("media_ch", "qt_nota_ch"),
+    ("media_lc", "qt_nota_lc"),
+    ("media_mt", "qt_nota_mt"),
+    ("media_redacao", "qt_nota_redacao"),
+)
+
+#: Títulos dos estados de ausência do ENEM (copy do card `t_0d13e89c`).
+TITULO_ENEM_SEM_PARTICIPANTE = "sem participante no ENEM"
+TITULO_ENEM_ABAIXO_PISO = "piso de 10 participantes (N de notas)"
+TITULO_ENEM_AREA_SEM_NOTA = "menos de 10 notas nesta área (N de notas: {n})"
+SELO_ENEM_ABAIXO_PISO = "abaixo do piso (N < 10)"
+
+
+def _celula_participantes_enem(item: EnemItem) -> dict[str, Any]:
+    """Célula ``Participantes``: contagem observada; ausência não vira 0."""
+    if item.qt_participantes is None:
+        return {
+            "estado": "sem-dado",
+            "texto": SEM_DADO,
+            "data_valor": "",
+            "titulo": None,
+            "selo": None,
+        }
+    celula: dict[str, Any] = {
+        "estado": "valor",
+        "texto": fmt_contagem(item.qt_participantes),
+        "data_valor": fmt_bruto(item.qt_participantes),
+        "titulo": None,
+        "selo": None,
+    }
+    if item.is_sem_participante_enem is True:
+        # `0` é zero observado (sem participante no ano), nunca ausência.
+        celula["titulo"] = "Participantes: 0"
+    elif item.is_abaixo_n_minimo is True:
+        celula["selo"] = SELO_ENEM_ABAIXO_PISO
+    return celula
+
+
+def _celula_area_enem(item: EnemItem, campo: str, nota: str) -> dict[str, Any]:
+    """Célula de média de área: 1 casa na tela, valor integral no `title`."""
+    media = getattr(item, campo, None)
+    if media is not None:
+        bruto = fmt_bruto(media)
+        return {
+            "estado": "valor",
+            "texto": _fmt_medida(media),
+            "data_valor": bruto,
+            "titulo": bruto,
+        }
+    if item.is_sem_participante_enem is True:
+        return {
+            "estado": "sem-dado",
+            "texto": TITULO_ENEM_SEM_PARTICIPANTE,
+            "data_valor": "",
+            "titulo": TITULO_ENEM_SEM_PARTICIPANTE,
+        }
+    if item.is_abaixo_n_minimo is True:
+        return {
+            "estado": "sem-dado",
+            "texto": SEM_DADO,
+            "data_valor": "",
+            "titulo": TITULO_ENEM_ABAIXO_PISO,
+        }
+    quantidade = getattr(item, nota, None)
+    return {
+        "estado": "sem-dado",
+        "texto": SEM_DADO,
+        "data_valor": "",
+        "titulo": TITULO_ENEM_AREA_SEM_NOTA.format(
+            n=SEM_DADO if quantidade is None else quantidade
+        ),
+    }
+
+
+def _linha_enem(item: EnemItem) -> dict[str, Any]:
+    """Linha do ano no painel `#enem` (ano + participantes + 5 áreas)."""
+    return {
+        "ano": item.nu_ano_censo,
+        "participantes": _celula_participantes_enem(item),
+        "areas": [
+            _celula_area_enem(item, campo, nota)
+            for campo, nota in ENEM_AREAS
+        ],
+    }
+
+
+def contexto_enem(
+    *,
+    aplica: bool,
+    enem: EnemResponse | None = None,
+    aviso: bool = False,
+) -> dict[str, Any]:
+    """Bloco ``section#enem`` da ficha — resultado do ENEM por escola.
+
+    * ``aplica=False`` → "não se aplica" com a copy do card, **sem consulta**
+      (privada ativa com ensino médio é o único caso que consulta);
+    * ``aviso=True`` → falha da consulta vira `div.aviso` no bloco e a ficha
+      continua 200;
+    * resposta vazia (`data: []`) → bloco "sem dado";
+    * senão, só as linhas que a API devolveu (sem fabricar ano) e os estados
+      `is_sem_participante_enem`/`is_abaixo_n_minimo`/média `NULL` da linha.
+    """
+    if not aplica:
+        return {
+            "motivo_enem": MOTIVO_SECAO_ENEM,
+            "aviso_enem": None,
+            "enem": None,
+        }
+    if aviso:
+        return {
+            "motivo_enem": None,
+            "aviso_enem": AVISO_SECAO_ENEM,
+            "enem": None,
+        }
+    itens = list(enem.data) if enem is not None else []
+    linhas = [_linha_enem(item) for item in sorted(itens, key=lambda i: i.nu_ano_censo)]
+    return {
+        "motivo_enem": None,
+        "aviso_enem": None,
+        "enem": {"linhas": linhas},
+    }
+
+
 def svg_serie(pontos: Sequence[dict[str, Any]]) -> Markup | None:
     """Gráfico de barras em SVG inline, sem JS e sem eixo de zero inventado.
 
@@ -1777,10 +1927,12 @@ __all__ = [
     "AVISO_ABAIXO_PORTE",
     "AVISO_SIGILO_AGREGADO",
     "VISAO_GERAL",
+    "aplica_enem",
     "contexto_cadastro",
     "contexto_comparacao",
     "contexto_concorrencia_na_ficha",
     "contexto_eficiencia",
+    "contexto_enem",
     "contexto_localizacao",
     "contexto_mudancas",
     "contexto_visao_geral",

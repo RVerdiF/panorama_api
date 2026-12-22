@@ -61,6 +61,16 @@ UNIVERSOS: Mapping[str, str] = {
 
 #: Título único da seção que não existe para a escola consultada (página 200).
 NAO_SE_APLICA = "Não se aplica"
+#: Motivo da seção ENEM fora do universo (copy do card `t_0d13e89c`).
+MOTIVO_SECAO_ENEM = (
+    "Não se aplica — o resultado do ENEM por escola só é publicado para "
+    "escolas privadas ativas com ensino médio."
+)
+#: Aviso quando a consulta do ENEM falha: a ficha continua 200 com o aviso.
+AVISO_SECAO_ENEM = (
+    "Não foi possível consultar o resultado do ENEM por escola nesta "
+    "requisição; o restante da ficha segue disponível."
+)
 #: Motivo da seção quando a escola está fora do universo de privadas ativas.
 MOTIVO_FORA_DO_UNIVERSO_PRIVADO = (
     "Indicadores e comparação municipal existem apenas para escolas privadas "
@@ -508,6 +518,8 @@ __all__ = [
     "MOTIVO_RAZAO_AGREGADA_SEM_DADO",
     "MOTIVO_RAZAO_AGREGADA_VALOR",
     "MOTIVO_RAZAO_AGREGADA_VALOR_ETAPA",
+    "AVISO_SECAO_ENEM",
+    "MOTIVO_SECAO_ENEM",
     "MOTIVO_SIGILO_AGREGADO",
     "TEXTO_SIGILO_AGREGADO",
     "PRESENCA_INDICADORES",

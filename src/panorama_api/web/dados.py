@@ -27,6 +27,7 @@ from fastapi import Request
 from panorama_api.config import Settings
 from panorama_api.core import validation
 from panorama_api.core.errors import bad_request, invalid
+from panorama_api.schemas.enem import EnemResponse
 from panorama_api.schemas.competitors import CompetitorsResponse
 from panorama_api.schemas.indicators import IndicatorsResponse
 from panorama_api.schemas.mantenedoras import RedeResumoResponse
@@ -356,6 +357,24 @@ def detalhe_escola(
     )
 
 
+def enem_escola(
+    request: Request,
+    *,
+    co_entidade: str,
+) -> EnemResponse:
+    """Resultado do ENEM por escola (= ``GET /v1/schools/{id}/enem``).
+
+    Lista plana (uma linha por ano, 2024–2025), pass-through do mart: o piso
+    N ≥ 10 e as flags vêm da API, sem cálculo nem `COALESCE` no front.
+    """
+    entidade = validation.co_entidade(co_entidade)
+
+    repository, settings = fonte(request)
+    return service_schools.school_enem(
+        repository, settings, co_entidade=entidade
+    )
+
+
 def mercado(
     request: Request,
     *,
@@ -499,6 +518,7 @@ __all__ = [
     "buscar_escolas_recorte",
     "concorrentes_escola",
     "detalhe_escola",
+    "enem_escola",
     "evolucao_escola",
     "fonte",
     "historico_escola",
