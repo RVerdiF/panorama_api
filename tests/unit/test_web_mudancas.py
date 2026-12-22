@@ -30,6 +30,7 @@ from panorama_api.core.errors import UpstreamUnavailable
 from panorama_api.web.conteudo import MOTIVO_SEM_EVOLUCAO
 from tests.unit.conftest import (
     competidor_row,
+    enem_row,
     evolution_row,
     history_row,
     indicator_row,
@@ -47,7 +48,7 @@ H2_NA_ORDEM = [
     "Mudanças ao longo do tempo",
     "Localização",
     "Detalhe cadastral",
-    "Espaço reservado — ENEM e POF",
+    "Resultado no ENEM",
     "Ranking municipal por matrícula",
 ]
 
@@ -138,6 +139,8 @@ def _ficha(
     ]
     repository.indicators = [indicator_row()]
     repository.competidores = [competidor_row()]
+    if dependencia == "4" and situacao == "1":
+        repository.enem = [enem_row(nu_ano_censo=ano) for ano in (2024, 2025)]
     repository.evolution = [evolution_row(**ano) for ano in anos]
     return _html(client.get(ESCOLA))
 
@@ -334,6 +337,7 @@ def test_privada_ativa_faz_seis_leituras_com_evolution_e_location_uma_vez(
         "school_exists",
         "get_school_location",
         "get_school_detail",
+        "get_school_enem",
     ]
     assert leituras.count("get_school_evolution") == 1
     assert leituras.count("get_school_location") == 1
@@ -469,7 +473,8 @@ def test_avisos_da_evolution_traduzidos_no_rodape(client, repository):
     assert "Etapas com metodologia não comparável em 2025" in html
 
 
-def test_html_da_ficha_com_mudancas_cabe_em_51_200_bytes(client, repository):
+def test_html_da_ficha_com_mudancas_cabe_em_55_kb(client, repository):
+    # Orçamento da ficha com o bloco ENEM (card `t_0d13e89c`): teto ≤ 55 KB.
     anos = tuple(
         {
             "nu_ano_censo": ano,
@@ -493,12 +498,15 @@ def test_html_da_ficha_com_mudancas_cabe_em_51_200_bytes(client, repository):
     ]
     repository.indicators = [indicator_row()]
     repository.competidores = [competidor_row()]
+    repository.enem = [enem_row(nu_ano_censo=ano) for ano in (2024, 2025)]
     repository.evolution = [evolution_row(**ano) for ano in anos]
 
     resposta = client.get(ESCOLA, headers={"Accept-Encoding": "identity"})
 
     assert resposta.status_code == 200
-    assert len(resposta.content) <= 51_200, f"{len(resposta.content)} B"
+    tamanho = len(resposta.content)
+    print(f"Ficha da escola (mudanças + ENEM): {tamanho} B")
+    assert tamanho <= 55 * 1024, f"{tamanho} B > {55 * 1024} B"
 
 
 def test_mudancas_sem_style_sem_none_nan_nem_evasao(client, repository):
