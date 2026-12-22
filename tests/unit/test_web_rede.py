@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+from html.parser import HTMLParser
 
 import pytest
 from fastapi.testclient import TestClient
@@ -478,6 +479,62 @@ def _title(html: str) -> str:
     return achado.group(1).strip()
 
 
+#: Tags vazias do HTML (não entram na pilha do parser de estrutura).
+_VOID = frozenset(
+    {
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "param",
+        "source",
+        "track",
+        "wbr",
+    }
+)
+
+
+class _EstruturaDaRede(HTMLParser):
+    """Filhos diretos de `div#rede` (tag, id), na ordem do documento."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.pilha: list[dict] = []
+        self.filhos_rede: list[tuple[str, str | None]] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in _VOID:
+            return
+        a = dict(attrs)
+        no = {"tag": tag, "id": a.get("id")}
+        pai = self.pilha[-1] if self.pilha else None
+        if pai is not None and pai["tag"] == "div" and pai["id"] == "rede":
+            self.filhos_rede.append((tag, no["id"]))
+        self.pilha.append(no)
+
+    def handle_startendtag(self, tag, attrs):
+        return
+
+    def handle_endtag(self, tag):
+        for i in range(len(self.pilha) - 1, -1, -1):
+            if self.pilha[i]["tag"] == tag:
+                del self.pilha[i:]
+                break
+
+
+def _estrutura_da_rede(html: str) -> _EstruturaDaRede:
+    parser = _EstruturaDaRede()
+    parser.feed(html)
+    parser.close()
+    return parser
+
+
 def test_identidade_municipal(cliente_municipal):
     cliente, _repo = cliente_municipal
     html = cliente.get(CAMINHO, params={"municipio": MUNICIPIO}).text
@@ -708,6 +765,22 @@ def test_dom_estadual_troca_kpi4_coluna_share_e_declara_denominador(cliente_esta
     ) in html
     assert "<dd>2 unidades · 1 municípios de MG</dd>" in html
     assert "style=" not in html
+
+
+def test_unidades_e_cobertura_empilhadas_como_filhas_diretas_de_rede(cliente_municipal):
+    """Card REDE-1: `#unidades` e `#cobertura` empilhadas, sem wrapper `.duas-col`.
+
+    O DOM do protótipo atualizado (`panorama-escola-rede.html`, sha256
+    `4f30f0a5…`) deixa as duas seções como filhas diretas de `div#rede`, na
+    ordem `#serie` → `#unidades` → `#cobertura`.
+    """
+    cliente, _repo = cliente_municipal
+    html = cliente.get(CAMINHO, params={"municipio": MUNICIPIO}).text
+    estrutura = _estrutura_da_rede(html)
+
+    secoes = [ident for tag, ident in estrutura.filhos_rede if tag == "section"]
+    assert secoes == ["serie", "unidades", "cobertura"]
+    assert "duas-col" not in html
 
 
 def test_matriz_trata_null_e_oferta_desconhecida_como_desconhecido():
