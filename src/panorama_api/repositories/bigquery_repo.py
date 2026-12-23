@@ -203,6 +203,15 @@ class BigQueryServingRepository:
         sql, params = queries.school_enem(self._fq, co_entidade=co_entidade)
         return self._run(sql, params, endpoint="school_enem")
 
+    def get_school_potencial(
+        self, *, co_entidade: str, ano: int | None
+    ) -> list[dict[str, Any]]:
+        """Potencial do entorno (`mart_potencial_escola`, 16 colunas; ano opcional)."""
+        sql, params = queries.school_potencial(
+            self._fq, co_entidade=co_entidade, ano=ano
+        )
+        return self._run(sql, params, endpoint="school_potencial")
+
     def school_exists(self, co_entidade: str) -> bool:
         """Existência em MG com projeção mínima — não reusa `get_school`.
 

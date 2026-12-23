@@ -87,6 +87,11 @@ UNIVERSO_ESCOLAS_ATIVAS_MG: Final = "escolas_ativas_mg"
 #: mais estreito que `privadas_ativas_mg` — só privadas ativas **com ensino
 #: médio** em MG — e o card `t_1a065e57` fixa este literal (decisão 2).
 UNIVERSO_ESCOLAS_PRIVADAS_ATIVAS_EM_MG: Final = "escolas_privadas_ativas_em_mg"
+#: `meta.universo` do potencial do entorno (`mart_potencial_escola`, card
+#: `t_1a424fa7`, decisão 3): literal fixado pelo card/plano — privadas ativas
+#: de MG com estimativa de gasto potencial (não é o `privadas_ativas_mg` de
+#: `/indicators` nem o `escolas_privadas_ativas_em_mg` do ENEM).
+UNIVERSO_ESCOLAS_PRIVADAS_ATIVAS_MG: Final = "escolas_privadas_ativas_mg"
 #: `meta.universo` do `GET /v1/meta`: a resposta não é recorte de escolas, ela
 #: descreve a **publicação** (`meta_publicacao`, 1 linha). Nenhum endpoint de
 #: dados usa este valor.
