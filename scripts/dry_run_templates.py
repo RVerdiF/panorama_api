@@ -97,6 +97,18 @@ RAZAO_EDUCACAO_CONSULTAS = ("razao_educacao", "razao_educacao_edicao")
 ORCAMENTO_ENEM = ("school_enem",)
 ORCAMENTO_ENEM_MAX_BYTES = 1048576
 
+#: Orçamento do potencial do entorno (`t_1a424fa7`): a rota aceita `ano`
+#: opcional e o dry-run do BigQuery não desconta a poda por cluster
+#: (`co_entidade`) — só a partição (`nu_ano_censo`). Por isso dois templates:
+#: com `ano` (uma partição, ~0,53 MB estimados) e a série inteira (pior caso =
+#: tabela inteira: 22.576 linhas × 16 colunas × 8,8 B/célula ≈ 3,2 MB).
+#: Alvos do card: ≤ 1 MiB com `ano` e ≤ 4 MiB sem `ano`; tetos duros de
+#: 1 MiB e 8 MiB (acima deles o script falha e devolve ao planner).
+ORCAMENTO_POTENCIAL = ("school_potencial",)
+ORCAMENTO_POTENCIAL_MAX_BYTES = 1048576
+ORCAMENTO_POTENCIAL_SERIE = ("school_potencial_serie",)
+ORCAMENTO_POTENCIAL_SERIE_MAX_BYTES = 8388608
+
 #: Orçamentos por conjunto de consultas medidas em `production_queries`.
 #: Cada entrada é `(consultas, teto em bytes, rótulo)`.
 ORCAMENTOS: tuple[tuple[tuple[str, ...], int, str], ...] = (
@@ -119,6 +131,16 @@ ORCAMENTOS: tuple[tuple[tuple[str, ...], int, str], ...] = (
         ORCAMENTO_ENEM,
         ORCAMENTO_ENEM_MAX_BYTES,
         "orçamento do /enem",
+    ),
+    (
+        ORCAMENTO_POTENCIAL,
+        ORCAMENTO_POTENCIAL_MAX_BYTES,
+        "orçamento do /potencial (com ano)",
+    ),
+    (
+        ORCAMENTO_POTENCIAL_SERIE,
+        ORCAMENTO_POTENCIAL_SERIE_MAX_BYTES,
+        "orçamento do /potencial (série)",
     ),
 )
 
@@ -184,6 +206,15 @@ def production_queries(project: str, dataset: str) -> dict[str, tuple[str, Param
         # `mart_escola_resultado` (18 colunas, 2024–2025). Alvo ≤ 1 MiB lidos.
         "school_enem": queries.school_enem(
             tabela, co_entidade=SAMPLE_CO_ENTIDADE
+        ),
+        # `/v1/schools/{co_entidade}/potencial` (card `t_1a424fa7`): os dois
+        # caminhos do endpoint — com `ano` (uma partição de `nu_ano_censo`) e
+        # a série inteira (sem `ano`). Cenário por raio 1,5/3/5 km.
+        "school_potencial": queries.school_potencial(
+            tabela, co_entidade=SAMPLE_CO_ENTIDADE, ano=2025
+        ),
+        "school_potencial_serie": queries.school_potencial(
+            tabela, co_entidade=SAMPLE_CO_ENTIDADE, ano=None
         ),
         # `/v1/municipios/{co_municipio}/contexto` (card `t_d070bbf0`): uma linha
         # de `mart_contexto_municipio` (29 colunas), orçamento de 2 MiB.

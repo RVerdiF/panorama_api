@@ -336,6 +336,37 @@ def enem_row(**overrides: Any) -> dict[str, Any]:
     return row
 
 
+def potencial_row(**overrides: Any) -> dict[str, Any]:
+    """Linha de `mart_potencial_escola` (escola × ano) no estado `ok`.
+
+    Default = uma escola privada ativa geocodificada em 2025 (3 anéis, 518
+    alunos): overrides provam os 6 `status_estimativa`, o `NULL ≠ 0` e o
+    zero observado (`qt_mat_bas = 0`). Valores pass-through — a API não
+    recalcula nem arredonda.
+    """
+    row = null_row(
+        "mart_potencial_escola",
+        co_entidade="31000001",
+        nu_ano_censo=2025,
+        is_geocode_utilizavel=True,
+        motivo_sem_raio=None,
+        ticket_implicito_min=2380.52,
+        ticket_implicito_max=2591.13,
+        ticket_implicito_anel_1_5=2380.52,
+        ticket_implicito_anel_3=2419.65,
+        ticket_implicito_anel_5=2591.13,
+        razao_ticket_aneis=1.088475,
+        flg_divergencia_ticket_anel=False,
+        qt_mat_bas=518,
+        is_qt_mat_bas_missing=False,
+        estimativa_gasto_escola_min_mensal=1233109.36,
+        estimativa_gasto_escola_max_mensal=1342205.34,
+        status_estimativa="ok",
+    )
+    row.update(overrides)
+    return row
+
+
 def market_row(**overrides: Any) -> dict[str, Any]:
     row = null_row(
         "mart_mercado",
@@ -654,6 +685,7 @@ class FakeRepository:
         indicators: list[dict[str, Any]] | None = None,
         competidores: list[dict[str, Any]] | None = None,
         enem: list[dict[str, Any]] | None = None,
+        potencial: list[dict[str, Any]] | None = None,
         municipios: list[dict[str, Any]] | None = None,
         markets: list[dict[str, Any]] | None = None,
         concentracao: list[dict[str, Any]] | None = None,
@@ -678,6 +710,8 @@ class FakeRepository:
         self.competidores = competidores or []
         #: Linhas de `mart_escola_resultado` (ENEM por escola, escola × ano).
         self.enem = enem or []
+        #: Linhas de `mart_potencial_escola` (potencial do entorno, escola × ano).
+        self.potencial = potencial or []
         self.municipios = municipios or []
         self.markets = markets or []
         self.concentracao = concentracao or []
@@ -855,6 +889,18 @@ class FakeRepository:
             for r in self.enem
             if r["co_entidade"] == co_entidade and r.get("sg_uf") == "MG"
         ]
+        return sorted(rows, key=lambda r: r["nu_ano_censo"])
+
+    def get_school_potencial(
+        self, *, co_entidade: str, ano: int | None
+    ) -> list[dict[str, Any]]:
+        """Espelha `queries.school_potencial`: filtro por escola (+ ano), ano ASC."""
+        self._record(
+            "get_school_potencial", {"co_entidade": co_entidade, "ano": ano}
+        )
+        rows = [r for r in self.potencial if r["co_entidade"] == co_entidade]
+        if ano is not None:
+            rows = [r for r in rows if r["nu_ano_censo"] == ano]
         return sorted(rows, key=lambda r: r["nu_ano_censo"])
 
     def school_exists(self, co_entidade: str) -> bool:

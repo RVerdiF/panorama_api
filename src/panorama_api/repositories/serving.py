@@ -67,6 +67,12 @@ class ServingRepository(Protocol):
         """Linhas de `mart_escola_resultado` da escola (escola × ano, ano ASC)."""
         ...
 
+    def get_school_potencial(
+        self, *, co_entidade: str, ano: int | None
+    ) -> list[dict[str, Any]]:
+        """Linhas de `mart_potencial_escola` da escola (ano ASC; `ano` opcional)."""
+        ...
+
     def school_exists(self, co_entidade: str) -> bool:
         """`True` quando a escola existe no recorte MG (projeção mínima, 1 coluna)."""
         ...

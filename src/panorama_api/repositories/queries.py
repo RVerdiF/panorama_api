@@ -59,6 +59,13 @@ MART_COMPETIDORES_SELECT: Final = _columns("mart_competidores")
 #: publicadas, derivadas do schema esperado. Pass-through — nenhuma média
 #: composta, nenhum arredondamento e nenhum `COALESCE` (NULL ≠ 0).
 MART_ESCOLA_RESULTADO_SELECT: Final = _columns("mart_escola_resultado")
+#: Potencial do entorno (`mart_potencial_escola`, card `t_1a424fa7`): 15 das
+#: 16 colunas publicadas. `is_geocode_utilizavel` é redundante com
+#: `status_estimativa` (o mart já deriva o estado) e não é campo de resposta —
+#: fica fora da projeção, mas continua validada no boot (`EXPECTED_COLUMNS`).
+MART_POTENCIAL_ESCOLA_SELECT: Final = _columns(
+    "mart_potencial_escola", exclude=frozenset({"is_geocode_utilizavel"})
+)
 MART_MERCADO_SELECT: Final = _columns("mart_mercado")
 MART_CONCENTRACAO_SELECT: Final = _columns("mart_concentracao")
 #: Contexto municipal (`t_d070bbf0`): as 29 colunas publicadas. A projeção é
@@ -364,6 +371,33 @@ def school_enem(fq: TableRef, *, co_entidade: str) -> tuple[str, Params]:
         "ORDER BY nu_ano_censo ASC"
     )
     return sql, [("co_entidade", "STRING", co_entidade)]
+
+
+def school_potencial(
+    fq: TableRef, *, co_entidade: str, ano: int | None
+) -> tuple[str, Params]:
+    """Estimativa de gasto potencial da escola (`mart_potencial_escola`).
+
+    Uma consulta só, sem `JOIN` (`qt_mat_bas` já vem no mart), `ORDER BY
+    nu_ano_censo ASC` e filtro de ano opcional (a partição é `nu_ano_censo`):
+    com `ano` lê uma partição; sem `ano`, a série inteira (2020–2025). O filtro
+    por escola é `co_entidade = @co_entidade`. Pass-through puro: nenhum
+    `COALESCE`, nenhuma agregação, nenhum arredondamento — `NULL` sai `null`
+    (ausência nunca vira `0`).
+    """
+    clauses = ["co_entidade = @co_entidade"]
+    params: Params = [("co_entidade", "STRING", co_entidade)]
+    if ano is not None:
+        clauses.append("nu_ano_censo = @ano")
+        params.append(("ano", "INT64", ano))
+
+    sql = (
+        f"SELECT {MART_POTENCIAL_ESCOLA_SELECT}\n"
+        f"FROM {fq('mart_potencial_escola')}\n"
+        f"WHERE {' AND '.join(clauses)}\n"
+        "ORDER BY nu_ano_censo ASC"
+    )
+    return sql, params
 
 
 #: Projeção da consulta de existência (`A3`, decisão D5): **só** `co_entidade`.

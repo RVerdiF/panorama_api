@@ -27,10 +27,10 @@ zeros (ver R5).
 | `contract` / `contract_version` | `panorama_escola/publish/marts_contract.json` → `serving-marts` / `mvp-5` | par declarado fixado em um único ponto do código (`src/panorama_api/contract.py`), sobrescrevível por `API_CONTRACT_VERSION` no manifesto. A versão declarada **não** é a verdade de runtime: quem prova que o dataset corresponde é a validação de schema do startup (`expected_schema.py` + `core/startup.py`). O que está publicado de fato (run, geração, anos) vem de `meta_publicacao` (`GET /v1/meta`) |
 | `ano_referencia` | `nu_ano_censo` (not_null em todos os marts) | ano efetivamente servido; `null` quando a resposta não tem recorte de ano (ex.: dimensão corrente, `/v1/meta`) |
 | `etapa` | `etapa` | enum `bas`, `creche`, `pre`, `fund_ai`, `fund_af`, `med`, `prof`, `eja`, `esp`. `bas` é o total oficial (`qt_mat_bas`) — **nunca** somar subetapas para obtê-lo. `null` quando a resposta cobre as 9 etapas |
-| `universo` | recorte populacional do endpoint | `escolas_ativas_mg` (mercado, share, share de mantenedora), `privadas_ativas_mg` (indicadores, competidores), `escolas_privadas_ativas_em_mg` (ENEM por escola — privadas ativas **com ensino médio** em MG), `escolas_mg` (`dim_escola`/`mart_escola`/`dim_mantenedora`, que incluem escolas inativas e redes sem escola ativa), `publicacao` (só `/v1/meta`, que descreve a publicação) |
+| `universo` | recorte populacional do endpoint | `escolas_ativas_mg` (mercado, share, share de mantenedora), `privadas_ativas_mg` (indicadores, competidores), `escolas_privadas_ativas_em_mg` (ENEM por escola — privadas ativas **com ensino médio** em MG), `escolas_privadas_ativas_mg` (potencial do entorno — privadas ativas de MG com estimativa de gasto potencial), `escolas_mg` (`dim_escola`/`mart_escola`/`dim_mantenedora`, que incluem escolas inativas e redes sem escola ativa), `publicacao` (só `/v1/meta`, que descreve a publicação) |
 | `fonte` | INEP — Censo Escolar, via `serving-marts` (INEP — microdados do ENEM no `/enem`) | `{"orgao":"INEP","base":"Censo Escolar","tabela":"<mart ou view>"}` — a tabela apontada é sempre uma view estável do contrato; no `/v1/schools/{co_entidade}/enem` a `base` é `microdados do ENEM` (`mart_escola_resultado`) |
 | `cobertura` | contagens `n_escolas_*` do `mart_mercado` | obrigatório onde a resposta tem agregado; ver R3 |
-| `avisos` | `is_abaixo_porte`, `flg_metodologia_incomparavel`, fallback de anos | lista de códigos aplicáveis (ex.: `IS_ABAIXO_PORTE`, `METODOLOGIA_INCOMPARAVEL_<ano>`, `ANOS_DE_FALLBACK_ENV`); lista vazia quando não há |
+| `avisos` | `is_abaixo_porte`, `flg_metodologia_incomparavel`, fallback de anos, `status_estimativa` do potencial | lista de códigos aplicáveis (ex.: `IS_ABAIXO_PORTE`, `METODOLOGIA_INCOMPARAVEL_<ano>`, `ANOS_DE_FALLBACK_ENV`, `POTENCIAL_RAIO_CENARIO`, `POTENCIAL_RAIO_SEM_COORDENADA`); lista vazia quando não há |
 | `definicoes` | texto contratual | definições semânticas obrigatórias do payload (ex.: `retencao_liquida_proxy_pct`, ver R4) |
 
 `meta.universo` não tem valor `brasil`: a v1 é MG-only e nenhum endpoint serve
@@ -182,6 +182,22 @@ Duas coisas diferentes, com fontes diferentes:
   O endpoint **não** responde `200 data: []`: escolas fora do universo (pública,
   inativa, sem EM ou fora de MG) recebem **404 `NAO_ENCONTRADO`** (R5), nunca
   `200` com lista zerada — e o front não as consulta.
+- **Potencial do entorno** (`/v1/schools/{co_entidade}/potencial`, card
+  `t_1a424fa7`, fonte `mart_potencial_escola`, `mvp-8`). Pass-through puro das
+  14 colunas de resposta: `ticket_implicito_*` e `estimativa_gasto_escola_*_mensal`
+  saem como publicados (sem `COALESCE`, sem arredondar, sem recalcular
+  `ticket × qt_mat_bas`). `NULL` nunca vira `0`: ausência de coordenada
+  utilizável (status `sem_coordenada`/`precisao_insuficiente`), de base de
+  cálculo (`ticket_implicito_nulo`), de matrícula informada
+  (`matricula_nao_informada`: `qt_mat_bas` `null` + `is_qt_mat_bas_missing =
+  true`) ou de matrícula observada (`sem_matricula`: `qt_mat_bas = 0` é zero
+  observado) chegam com os campos numéricos `null` e o estado em
+  `status_estimativa` (6 valores). `motivo_sem_raio` acompanha os estados sem
+  raio. `meta.avisos` traz `POTENCIAL_RAIO_CENARIO` quando algum item do recorte
+  está `ok` e `POTENCIAL_RAIO_SEM_COORDENADA` quando algum está em status 1/2 —
+  só condição observada, nunca `0`. `ano` sem linha mas com série → 404
+  `ANO_FORA_DO_CONTRATO`; fora do universo → 404 `NAO_ENCONTRADO`; não existe
+  `200 data: []`.
 
 ## R3. Histórico da escola e `mart_mercado`
 

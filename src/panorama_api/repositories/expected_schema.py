@@ -483,6 +483,33 @@ _MART_ESCOLA_RESULTADO: Final[dict[str, str]] = {
     "media_redacao": FLOAT,
 }
 
+#: `mart_potencial_escola` (contrato `mvp-8`, card `t_1a424fa7`): estimativa de
+#: gasto potencial por aluno e na escola (min–max entre os anéis 1,5/3/5 km),
+#: grão `(co_entidade, nu_ano_censo)`. As **16** colunas publicadas, tipos
+#: conforme `INFORMATION_SCHEMA.COLUMNS` de
+#: `panorama-escola-staging.panorama_serving` (consulta em 2026-12-23). Todas
+#: entram aqui (validação fail-closed no boot); a projeção da rota é
+#: `_columns(table, exclude=...)` — `is_geocode_utilizavel` é redundante com
+#: `status_estimativa` e não é campo de resposta.
+_MART_POTENCIAL_ESCOLA: Final[dict[str, str]] = {
+    "co_entidade": STRING,
+    "nu_ano_censo": INTEGER,
+    "is_geocode_utilizavel": BOOLEAN,
+    "motivo_sem_raio": STRING,
+    "ticket_implicito_min": FLOAT,
+    "ticket_implicito_max": FLOAT,
+    "ticket_implicito_anel_1_5": FLOAT,
+    "ticket_implicito_anel_3": FLOAT,
+    "ticket_implicito_anel_5": FLOAT,
+    "razao_ticket_aneis": FLOAT,
+    "flg_divergencia_ticket_anel": BOOLEAN,
+    "qt_mat_bas": INTEGER,
+    "is_qt_mat_bas_missing": BOOLEAN,
+    "estimativa_gasto_escola_min_mensal": FLOAT,
+    "estimativa_gasto_escola_max_mensal": FLOAT,
+    "status_estimativa": STRING,
+}
+
 #: tabela -> {coluna: tipo}. Só tabelas usadas pela v1.
 EXPECTED_COLUMNS: Final[dict[str, dict[str, str]]] = {
     "dim_escola": _DIM_ESCOLA,
@@ -499,5 +526,6 @@ EXPECTED_COLUMNS: Final[dict[str, dict[str, str]]] = {
     "mart_mercado": _MART_MERCADO,
     "mart_concentracao": _MART_CONCENTRACAO,
     "mart_market_share": _MART_MARKET_SHARE,
+    "mart_potencial_escola": _MART_POTENCIAL_ESCOLA,
     "meta_publicacao": _META_PUBLICACAO,
 }

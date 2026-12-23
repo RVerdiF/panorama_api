@@ -438,6 +438,58 @@ do bloco é defesa do front. Ausência de dado nunca vira `200` zerado.
 alvo do card ≤ 1 MB (`tabela` de custo abaixo). O BigQuery fatura no mínimo
 **10 MB por consulta** independentemente do volume lido.
 
+### `GET /v1/schools/{co_entidade}/potencial`
+Estimativa de gasto potencial por aluno e na escola, derivada no mart
+`mart_potencial_escola` (grão `co_entidade × nu_ano_censo`) — contrato
+`mvp-8` (card `t_1a424fa7`). `ano` opcional (mesma validação de `/indicators`:
+inteiro): sem `ano` a série inteira (2020–2025, até 6 itens); com `ano`, 1 item.
+Envelope `{data, meta}` (sem `page`): `data = {co_entidade, items[]}`, com
+`items` ordenado por `nu_ano_censo` ASC — 1 item por ano, nas 14 colunas de
+resposta:
+
+`nu_ano_censo`, `status_estimativa`, `motivo_sem_raio`, `ticket_implicito_min`,
+`ticket_implicito_max`, `ticket_implicito_anel_1_5`, `ticket_implicito_anel_3`,
+`ticket_implicito_anel_5`, `razao_ticket_aneis`, `flg_divergencia_ticket_anel`,
+`qt_mat_bas`, `is_qt_mat_bas_missing`, `estimativa_gasto_escola_min_mensal`,
+`estimativa_gasto_escola_max_mensal`.
+
+**Sem cálculo.** Pass-through puro (`row.get`) das 14 colunas: nenhum
+`COALESCE`, nenhum arredondamento, nenhuma agregação — o ticket (R$/mês por
+aluno) já vem do mart como faixa `min`–`max` entre os três anéis (1,5 / 3 / 5 km)
+e a estimativa na escola (`ticket × qt_mat_bas`) também. `NULL` nunca vira `0`:
+o estado vem discriminado em `status_estimativa` (6 valores do mart):
+`sem_coordenada` e `precisao_insuficiente` (sem coordenada utilizável: `motivo_sem_raio`
+e tickets/estimativas `null`), `ticket_implicito_nulo` (há anel, sem base de
+cálculo: tudo `null`), `matricula_nao_informada` (`qt_mat_bas` `null` e
+`is_qt_mat_bas_missing = true`; tem por aluno, sem estimativa na escola),
+`sem_matricula` (`qt_mat_bas = 0` — zero observado, estimativa na escola
+`null`) e `ok` (tem as duas). `qt_mat_bas` é o total oficial (`QT_MAT_BAS`,
+nunca a soma de subetapas).
+
+`meta`: `etapa = bas` (o número de alunos é o `QT_MAT_BAS` total),
+`universo = escolas_privadas_ativas_mg`, `fonte = {orgao: INEP, base: "Censo
+Escolar", tabela: "mart_potencial_escola"}`, `ano_referencia` = ano do item mais
+recente da resposta, `avisos` com `POTENCIAL_RAIO_CENARIO` quando algum item do
+recorte está `ok` (a leitura depende do raio — cenário de distância, não área
+de captação) e `POTENCIAL_RAIO_SEM_COORDENADA` quando algum item está sem
+coordenada utilizável (status 1/2). Nenhum aviso nasce de condição não
+observada; sem `ano`, os códigos refletem a série inteira.
+
+**Erros** (semântica de `/indicators`): `co_entidade` inválido → 422
+`PARAMETRO_INVALIDO`; escola fora de `dim_escola` MG ou fora do universo do mart
+(pública/inativa) → 404 `NAO_ENCONTRADO`; `ano` sem linha mas com série → 404
+`ANO_FORA_DO_CONTRATO` com os anos disponíveis no detalhe; privada ativa sem
+linha no mart → 404. **Uma consulta** em `mart_potencial_escola` (sem `JOIN`;
+`qt_mat_bas` já vem no mart), `WHERE co_entidade = @co_entidade [AND
+nu_ano_censo = @ano] ORDER BY nu_ano_censo ASC`; o caminho 404 faz as mesmas
+consultas de checagem de `/indicators` (`get_school` + série quando há `ano`).
+Não existe `200 data: []` nesta rota.
+
+**Custo:** `--dry_run` real (2026-12-23, após o publish do `mvp-8`): com
+`ano = 2025` **498 350 bytes** (0,5 MB; alvo do card ≤ 1 MiB) e a série sem
+`ano` **2 923 442 bytes** (2,9 MB; alvo ≤ 4 MiB, teto 8 MiB). Piso faturado do
+BigQuery = 10 MB por consulta. Ver "Custo por consulta" abaixo.
+
 ### `GET /v1/markets/{co_municipio}`
 `ano` **obrigatório**, `etapa` opcional (sem ela, as 9 etapas do ano).
 Município ausente de `dim_geografia` com `is_mg` → 404 `NAO_ENCONTRADO`;
@@ -863,6 +915,29 @@ impedem ler a razão da POF como indicador municipal.
     trabalho de 21 arquivos de `t_51b49fa2` e o contrato publicado hoje é
     `mvp-7` (não `mvp-6`), então o bump precisa do seu próprio card com o alvo
     correto.
+24. **Potencial do entorno é rota dedicada, pass-through puro e uma consulta**
+    (`t_1a424fa7`). `GET /v1/schools/{co_entidade}/potencial` lê
+    `mart_potencial_escola` (contrato `mvp-8` publicado no serving em
+    2026-12-23, geração 14, 16 colunas) com `ano` opcional (mesma validação de
+    `/indicators`): sem `ano`, a série inteira (2020–2025); com `ano`, 1 item.
+    Envelope `{data, meta}` com `data = {co_entidade, items[]}` (sem `page`),
+    `items` ordenado por `nu_ano_censo` ASC, 14 colunas de resposta **sem
+    cálculo**: nenhum `COALESCE`, nenhum arredondamento, nenhuma agregação —
+    `is_geocode_utilizavel` fica fora da projeção (redundante com
+    `status_estimativa`) e `co_entidade` sai no `data`. `meta.universo` é o
+    literal do card, `escolas_privadas_ativas_mg`; `meta.etapa = bas`;
+    `meta.fonte.tabela = mart_potencial_escola`; `meta.avisos` traz
+    `POTENCIAL_RAIO_CENARIO` quando algum item do recorte está `ok` e
+    `POTENCIAL_RAIO_SEM_COORDENADA` quando algum está em status 1/2
+    (`sem_coordenada`/`precisao_insuficiente`). A tabela entra em
+    `expected_schema.py` (16 colunas, fail-closed no boot). Erros na semântica
+    de `/indicators`: fora do recorte MG ou fora do universo → 404
+    `NAO_ENCONTRADO`; `ano` sem linha mas com série → 404
+    `ANO_FORA_DO_CONTRATO`; o caminho 200 faz **uma** consulta e nunca existe
+    `200 data: []`. `scripts/dry_run_templates.py` mede os dois caminhos
+    (`school_potencial` com `ano`, teto 1 MiB; `school_potencial_serie` sem
+    `ano`, teto 8 MiB). O bump da versão declarada (`mvp-5`) não entra neste
+    card (mesma decisão 23).
 
 ## Custo por consulta (dry-run contra `panorama-escola-staging`, sem faturamento)
 
@@ -879,6 +954,8 @@ impedem ler a razão da POF como indicador municipal.
 | `indicators` (runtime, 82 colunas) | **15 910 375 bytes** (15,9 MB) — medido em 2026-12-15 (card `t_517adc32`); baseline runtime 14 549 471 bytes (44 colunas) |
 | `school_etapa_razao` (`fato_escola_etapa_ano`, 9 colunas, escola × ano) | **218 406 865 bytes** (218,4 MB) — `--dry_run` de 2026-12-20 (card `t_fb487c9d`), teto 268 435 456 bytes; sem o filtro de `nu_ano_censo` o scan é ~1,56 GB e estoura o teto |
 | `school_enem` (`mart_escola_resultado`, 18 colunas, escola × ano) | **290 656 bytes** (0,3 MB; alvo do card ≤ 1 MiB) — `--dry_run` de 2026-12-21 (card `t_1a065e57`), teto do script 1 048 576 bytes; mínimo faturado do BigQuery = 10 MB por consulta |
+| `school_potencial` (`mart_potencial_escola`, com `ano = 2025`) | **498 350 bytes** (0,5 MB; alvo do card ≤ 1 MiB, teto duro do script 1 048 576 bytes) — `--dry_run` de 2026-12-23 (card `t_1a424fa7`), pós-publish do `mvp-8`; mínimo faturado de 10 MB por consulta |
+| `school_potencial_serie` (`mart_potencial_escola`, sem `ano`) | **2 923 442 bytes** (2,9 MB; alvo do card ≤ 4 MiB, teto duro do script 8 388 608 bytes) — `--dry_run` de 2026-12-23 (card `t_1a424fa7`); o dry-run não desconta a poda por cluster, mede a tabela inteira |
 | `school_evolution` (`mart_escola`, 9 colunas) | **19 106 592 bytes** (19,1 MB) |
 | `market` (runtime) | **2 503 989 bytes** (2,5 MB) — medido em 2026-12-17 (card `t_f9b7b7d0`); `market_concentration` no mesmo dry-run = 4 630 469 bytes |
 | `competidores` | 14,6 MB |

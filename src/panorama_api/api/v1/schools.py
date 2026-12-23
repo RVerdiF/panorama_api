@@ -17,6 +17,7 @@ from panorama_api.repositories.serving import ServingRepository
 from panorama_api.schemas.competitors import CompetitorsResponse
 from panorama_api.schemas.enem import EnemResponse
 from panorama_api.schemas.indicators import IndicatorsResponse
+from panorama_api.schemas.potencial import PotencialResponse
 from panorama_api.schemas.schools import (
     EvolutionResponse,
     HistoryResponse,
@@ -25,6 +26,7 @@ from panorama_api.schemas.schools import (
     SchoolsResponse,
 )
 from panorama_api.services import schools as service
+from panorama_api.services.potencial import school_potencial as service_potencial
 from panorama_api.services.schools import DESCRICAO_COMPETIDORES
 
 router = APIRouter(tags=["escolas"])
@@ -48,6 +50,7 @@ LOCATION_PARAMS = frozenset()
 INDICATORS_PARAMS = frozenset({"ano"})
 COMPETITORS_PARAMS = frozenset()
 ENEM_PARAMS = frozenset()
+POTENCIAL_PARAMS = frozenset({"ano"})
 
 
 @router.get(
@@ -288,3 +291,44 @@ def school_enem(
 ) -> EnemResponse:
     entidade = validation.co_entidade(co_entidade)
     return service.school_enem(repository, settings, co_entidade=entidade)
+
+
+@router.get(
+    "/schools/{co_entidade}/potencial",
+    response_model=PotencialResponse,
+    responses=PROBLEM_RESPONSES,
+    summary="Estimativa de gasto potencial do entorno (mart_potencial_escola)",
+    description=(
+        "Estimativa de gasto potencial por aluno e na escola, derivada no mart "
+        "`mart_potencial_escola` (contrato `mvp-8`, grão escola × ano): "
+        "faixa mín–máx do ticket implícito entre os três anéis de raio "
+        "(1,5 / 3 / 5 km), em R$/mês, com o total oficial de alunos "
+        "(`QT_MAT_BAS`). `ano` é opcional (mesma validação de `/indicators`): "
+        "sem `ano` devolve a série inteira (2020–2025, até 6 itens); com `ano`, "
+        "1 item. `data.items[]` ordenado por `nu_ano_censo` ASC, pass-through "
+        "puro das 14 colunas de resposta: **sem cálculo**, sem `COALESCE` e sem "
+        "arredondar — `NULL` nunca vira `0` e o estado vem em "
+        "`status_estimativa` (`sem_coordenada`, `precisao_insuficiente`, "
+        "`ticket_implicito_nulo`, `matricula_nao_informada`, `sem_matricula`, "
+        "`ok`). `meta`: `etapa=bas`, `universo=escolas_privadas_ativas_mg`, "
+        "`fonte.tabela=mart_potencial_escola`, `ano_referencia` = ano do item "
+        "mais recente; `meta.avisos` traz `POTENCIAL_RAIO_CENARIO` quando há "
+        "item `ok` e `POTENCIAL_RAIO_SEM_COORDENADA` quando há item sem "
+        "coordenada utilizável (status 1/2). Escola fora de `dim_escola` MG ou "
+        "fora do universo (pública/inativa) → 404 `NAO_ENCONTRADO`; `ano` sem "
+        "linha mas com série → 404 `ANO_FORA_DO_CONTRATO`; nunca 200 com lista "
+        "vazia."
+    ),
+    dependencies=[Depends(unknown_params_guard(POTENCIAL_PARAMS))],
+)
+def school_potencial(
+    co_entidade: str,
+    ano: int | None = Query(None),
+    repository: ServingRepository = Depends(get_repository),
+    settings: Settings = Depends(get_app_settings),
+) -> PotencialResponse:
+    entidade = validation.co_entidade(co_entidade)
+    ano_ref = validation.ano(ano)
+    return service_potencial(
+        repository, settings, co_entidade=entidade, ano=ano_ref
+    )
